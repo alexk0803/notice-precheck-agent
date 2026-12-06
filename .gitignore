@@ -1,0 +1,26 @@
+# 원문 저장본은 올리지 않는다(계획서 R12). 출처와 수집일은 research/data/README.md에 적는다.
+research/data/*
+!research/data/README.md
+event-config-*.json
+
+# 가린 묶음과 그 저장된 응답은 12/12 마지막 평가 전까지 A와 C의 PC에만 둔다(CONTRIBUTING.md "가린 묶음")
+goldset/holdout/
+
+# 비밀값
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# 에디터, OS
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
