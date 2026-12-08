@@ -79,7 +79,7 @@
 
 ## 진행 상황 (2026-12-08 기준)
 
-날마다 바뀌는 진행은 GitHub 이슈와 마일스톤에서 본다. 평가 수치는 `eval/results/`에 날짜별로 남긴다. 이 표는 중간 점검 때마다 고친다. 괄호 안의 PR은 아직 main에 합쳐지지 않았다(아래 "승인을 기다리는 PR").
+날마다 바뀌는 진행은 GitHub 이슈와 마일스톤에서 본다. 평가 수치는 `eval/results/`에 날짜별로 남긴다. 이 표는 중간 점검 때마다 고친다.
 
 | 영역 | 된 것 | 남은 것 |
 | --- | --- | --- |
@@ -90,19 +90,11 @@
 | 평가 | 채점 규칙과, 결과를 재현·정상·확인 불가로 나누고 실패 원인(추출, 규칙 판정, 호출)을 적는 보고 표를 정했다(#37). 리포트의 판정마다 정해진 단계(호출, 추출, 대조)를 남겨서 원인을 기계로 가를 수 있다(#40) | 평가 스크립트, 첫 평가 12/10, 사람 비교 12/12 오전까지 |
 | 화면과 데모 | 접수·리포트 화면 초안(두 칸, 일본어·한국어 샘플). 샘플 고르기 → 검수 → 차단 → 고친 뒤 재검사가 된다(#40) | 배포 12/10, 처리(고칠 쪽 고르기, 오탐 기각, 사유를 적은 해제) 12/11(B), 예외 처리와 전체 검토 12/12(C) |
 
-**승인을 기다리는 PR.** 이 순서로 합친다. 팀원이 저장소 초대를 받아야 승인할 수 있다.
-
-| PR | 내용 | 승인할 사람 |
-| --- | --- | --- |
-| [#4](https://github.com/alexk0803/notice-precheck-agent/pull/4) | 모델 확정, 첫 할인율 검사, CONTRIBUTING의 역할과 일정 | 팀원 1명 |
-| [#37](https://github.com/alexk0803/notice-precheck-agent/pull/37) | 채점 기준, 실패 원인 가르기, 사람 비교, 일정 | 구보민 |
-| [#39](https://github.com/alexk0803/notice-precheck-agent/pull/39) | 묶음 형식 초안, 개발용 묶음 | 구보민 |
-| [#40](https://github.com/alexk0803/notice-precheck-agent/pull/40) (초안) | 에이전트, 접수·리포트 화면, 캡처 도구 | 구보민(심각도 표) |
-
 ## 시작하기
 
 1. OneDrive처럼 동기화되는 폴더 밖에 클론한다.
 2. Python 3.12를 설치한다.
 3. `.env.example`을 `.env`로 복사한다. 키를 만드는 방법은 [CONTRIBUTING.md](CONTRIBUTING.md)의 "모델과 키"에 있다.
 4. 작업 전에 [CONTRIBUTING.md](CONTRIBUTING.md)를 읽는다. Claude, Codex 같은 AI 도구는 [AGENTS.md](AGENTS.md)를 읽는다.
-5. 시험은 `python -m pytest`로 돌리고, 화면은 `streamlit run app/streamlit_app.py`로 띄운다. 둘 다 키가 없어도 돈다. 코드는 위 PR들이 합쳐지기 전까지 `b/agent-screens` 브랜치에 있다.
+5. 시험은 `python -m pytest`로 돌리고, 화면은 `streamlit run app/streamlit_app.py`로 띄운다. 둘 다 키가 없어도 돈다.
+6. 묶음 하나는 `python -m agent goldset/dev/dev-sale-popeye.json`으로 검수한다. 화면 흐름은 앱을 띄운 뒤 `python tools/shoot_flow.py http://localhost:8501 <저장 폴더>`로 캡처한다.
