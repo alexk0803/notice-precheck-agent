@@ -216,3 +216,40 @@ def test_two_sales_in_one_notice_are_compared_separately():
         "notice[ゆきだるまランプ/冬のセール].discount_pct": "match",
         "notice[こおりのティアラ/冬のセール].discount_pct": "critical",
     }
+
+
+UNNAMED_SECOND = claim(None, "にこにこランプ", 50, "2個目は50%OFF")
+
+
+def test_unnamed_sale_joins_the_only_settings_row_with_same_item():
+    report = check_bundle(
+        bundle(TWO_RATES, [("週末セール", "にこにこランプ", 10)]),
+        StubLlm(
+            {
+                "claims": [
+                    claim("週末セール", "にこにこランプ", 10, "10%OFF"),
+                    UNNAMED_SECOND,
+                ]
+            }
+        ),
+    )
+    [finding] = findings_of(report, "discount")
+    assert finding.status == "unverifiable"
+    assert finding.reason == "같은 판매에 할인율이 여럿"
+    assert finding.sides[0].ref == "notice[にこにこランプ/週末セール].discount_pct"
+
+
+def test_unnamed_sale_stays_apart_when_several_rows_share_the_item():
+    notice = "「週末セール」「夜のセール」で「にこにこランプ」が10%OFF！さらに2個目は50%OFF！"
+    report = check_bundle(
+        bundle(
+            notice,
+            [
+                ("週末セール", "にこにこランプ", 10),
+                ("夜のセール", "にこにこランプ", 10),
+            ],
+        ),
+        StubLlm({"claims": [UNNAMED_SECOND]}),
+    )
+    refs = {f.sides[0].ref for f in findings_of(report, "discount")}
+    assert "notice[にこにこランプ/*].discount_pct" in refs

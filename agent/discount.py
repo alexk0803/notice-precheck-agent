@@ -82,6 +82,7 @@ def check_discount(bundle: dict, llm: LlmClient) -> list[Finding]:
 
     groups: dict[tuple[str, str], list[dict]] = {}
     for claim in claims:
+        claim = fill_unnamed(claim, rows)
         key = sale_key(claim.get("target"), claim.get("sale_type"))
         groups.setdefault(key, []).append(claim)
     findings = [
@@ -112,6 +113,25 @@ def parse_claims(reply: dict) -> list[dict]:
     if not isinstance(claims, list) or not all(isinstance(c, dict) for c in claims):
         raise LlmError("모델 응답에 claims 목록이 없음")
     return claims
+
+
+def fill_unnamed(claim: dict, rows: dict) -> dict:
+    """아이템이나 세일 이름 한쪽이 빈 할인은, 남은 이름이 같은 설정 판매가 하나뿐이면 그 판매로 본다.
+
+    "さらに2個目は50%OFF"처럼 앞 문장의 판매를 이어 말하면 모델이 세일 이름을 비워 돌려준다.
+    """
+    target, sale_type = sale_key(claim.get("target"), claim.get("sale_type"))
+    if bool(target) == bool(sale_type):
+        return claim
+    matches = [
+        row
+        for (row_target, row_sale_type), (_, row) in rows.items()
+        if target == row_target or sale_type == row_sale_type
+    ]
+    if len(matches) != 1:
+        return claim
+    [row] = matches
+    return {**claim, "target": row["target"], "sale_type": row["sale_type"]}
 
 
 def claim_problem(claim: dict, text: str) -> str | None:
