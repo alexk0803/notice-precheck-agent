@@ -63,10 +63,6 @@
 | 역할별로 맡는 일과 다 됐다고 보는 기준 | [CONTRIBUTING.md](CONTRIBUTING.md)의 "역할" |
 | 정답 세트, 채점, 사람 비교를 어떻게 하나 | [구현 계획서](docs/build-plan.md) 3~4장 |
 
-**12/8 오후에 바꾼 일정은 아직 승인을 기다린다.** main의 계획서와 CONTRIBUTING은 12/8 오전 판이다. 승인되기 전에는 아래 브랜치의 파일을 본다. 이슈와 마일스톤은 이미 새 일정이다.
-- 일정, 채점, 실패 원인 가르기: [PR #37](https://github.com/alexk0803/notice-precheck-agent/pull/37)의 [계획서 4장](https://github.com/alexk0803/notice-precheck-agent/blob/b/scoring-rules/docs/project-plan.md#4-작업과-일정), [구현 계획서](https://github.com/alexk0803/notice-precheck-agent/blob/b/scoring-rules/docs/build-plan.md)
-- 역할과 규칙: [PR #4](https://github.com/alexk0803/notice-precheck-agent/pull/4)의 [CONTRIBUTING.md](https://github.com/alexk0803/notice-precheck-agent/blob/b/groq-model/CONTRIBUTING.md)
-
 ## 계획 문서가 있는 곳
 
 | 알고 싶은 것 | 문서 |
