@@ -13,6 +13,10 @@ GOLDSET = Path(__file__).resolve().parent.parent / "goldset"
 DEV = GOLDSET / "dev"
 
 KO_SALE = "겨울맞이 감사 세일"
+KO_WINTER_SALE = [
+    claim(KO_SALE, "포근포근 머플러", 20, "「포근포근 머플러」 20% 할인"),
+    claim(KO_SALE, "반짝반짝 눈꽃 장갑", 30, "「반짝반짝 눈꽃 장갑」 30% 할인"),
+]
 # 12/8 모델 비교에서 정답으로 본 추출 결과. 한국어 묶음은 바른 모델이 돌려줄 값을 적었다.
 # 요일 묶음은 LLM을 부르지 않는다
 CORRECT_CLAIMS = {
@@ -33,10 +37,8 @@ CORRECT_CLAIMS = {
         claim("ハロウィンセール", "かぼちゃランタン", 15, "今だけ15%OFF")
     ],
     "dev-ko-sale-mismatch": [claim(KO_SALE, "포근포근 머플러", 30, "30% 할인해요")],
-    "dev-ko-winter-sale": [
-        claim(KO_SALE, "포근포근 머플러", 20, "「포근포근 머플러」 20% 할인"),
-        claim(KO_SALE, "반짝반짝 눈꽃 장갑", 30, "「반짝반짝 눈꽃 장갑」 30% 할인"),
-    ],
+    "dev-ko-winter-sale": KO_WINTER_SALE,
+    "dev-ko-winter-sale-fixed": KO_WINTER_SALE,
     "dev-ko-no-rate": [claim(KO_SALE, "포근포근 머플러", None, "특별 할인 중")],
 }
 DEV_BUNDLES = sorted(p for p in DEV.glob("*.json") if not p.stem.endswith(".expected"))
