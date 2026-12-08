@@ -1,0 +1,12 @@
+{
+  "about": "시연 장면: 일본어 응모 공지. 날짜와 요일이 맞지 않아 차단된다(LLM을 쓰지 않는 검사)",
+  "mode": "recorded",
+  "steps": [
+    ["expect", "저장된 응답"],
+    ["pick", "dev-weekday-model-boshu"],
+    ["check"],
+    ["expect", "차단 · 치명적 1"],
+    ["expect", "요일로 적힘"],
+    ["shoot", "1-blocked"]
+  ]
+}

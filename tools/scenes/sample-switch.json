@@ -1,0 +1,15 @@
+{
+  "about": "샘플을 바꾸면 리포트가 비워지고, 일본어 샘플에는 번역이 함께 나온다",
+  "mode": "recorded",
+  "steps": [
+    ["expect", "저장된 응답"],
+    ["check"],
+    ["expect", "차단 · 치명적 2"],
+    ["shoot", "1-ko-blocked"],
+    ["pick", "dev-sale-popeye"],
+    ["expect", "샘플을 고르고 검수를 누르면 여기에 리포트가 나와요"],
+    ["expect", "[일본어]"],
+    ["expect", "번역:"],
+    ["shoot", "2-ja-picked"]
+  ]
+}
