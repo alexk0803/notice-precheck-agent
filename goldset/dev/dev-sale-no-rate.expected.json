@@ -1,0 +1,8 @@
+{
+  "bundle_id": "dev-sale-no-rate",
+  "verdict": "blocked",
+  "mismatches": [],
+  "missing": [
+    "notice[ぽかぽかマフラー/春のセール].discount_pct"
+  ]
+}

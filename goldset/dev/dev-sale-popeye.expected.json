@@ -1,0 +1,21 @@
+{
+  "bundle_id": "dev-sale-popeye",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[わんわんポップアイ/あなただけのセール].discount_pct",
+          "value": 30
+        },
+        {
+          "ref": "event_settings[わんわんポップアイ/あなただけのセール].discount_pct",
+          "value": 10
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2026-11-21"
+}

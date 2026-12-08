@@ -1,0 +1,8 @@
+{
+  "bundle_id": "dev-sale-two-rates",
+  "verdict": "blocked",
+  "mismatches": [],
+  "missing": [
+    "notice[にこにこランプ/週末セール].discount_pct"
+  ]
+}

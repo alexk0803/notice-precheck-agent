@@ -1,0 +1,19 @@
+{
+  "bundle_id": "dev-sale-no-rate",
+  "event_name": "春のセール",
+  "wording": {
+    "notice": {
+      "ja": "「春のセール」で「ぽかぽかマフラー」がお得に登場！詳しくはショップをご確認ください。",
+      "ko": "「봄 세일」에서 「포근포근 머플러」가 특가로 등장! 자세한 내용은 숍에서 확인해 주세요."
+    }
+  },
+  "event_settings": {
+    "sales": [
+      {
+        "target": "ぽかぽかマフラー",
+        "sale_type": "春のセール",
+        "discount_pct": 20
+      }
+    ]
+  }
+}

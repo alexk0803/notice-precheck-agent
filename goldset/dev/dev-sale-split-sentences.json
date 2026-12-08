@@ -1,0 +1,19 @@
+{
+  "bundle_id": "dev-sale-split-sentences",
+  "event_name": "ハロウィンセール",
+  "wording": {
+    "notice": {
+      "ja": "「ハロウィンセール」開催中！\n対象は「かぼちゃランタン」です。\n今だけ15%OFFでお買い求めいただけます。",
+      "ko": "「핼러윈 세일」 개최 중!\n대상은 「호박 랜턴」입니다.\n지금만 15% 할인된 가격으로 구매할 수 있습니다."
+    }
+  },
+  "event_settings": {
+    "sales": [
+      {
+        "target": "かぼちゃランタン",
+        "sale_type": "ハロウィンセール",
+        "discount_pct": 10
+      }
+    ]
+  }
+}
