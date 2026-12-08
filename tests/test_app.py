@@ -129,6 +129,12 @@ def test_japanese_sample_shows_translation_and_language(recorded):
     assert any(c.startswith("번역: 「당신만을 위한 세일」") for c in captions(at))
 
 
+def test_first_screen_opens_on_korean_winter_sale(recorded):
+    at = AppTest.from_file(str(APP), default_timeout=30).run()
+    assert not at.exception
+    assert at.selectbox(key="sample").value == "dev-ko-winter-sale"
+
+
 def test_every_schema_field_has_a_screen_label():
     schema = json.loads(
         (ROOT / "goldset" / "bundle.schema.json").read_text(encoding="utf-8")

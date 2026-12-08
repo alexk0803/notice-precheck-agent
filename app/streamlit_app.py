@@ -20,6 +20,7 @@ from app.view import (
     WORDING_DOCS,
     cards,
     edited_bundle,
+    first_sample_index,
     headline,
     load_samples,
     period_text,
@@ -41,9 +42,11 @@ def forget_report():
 
 def intake(samples: dict[str, dict]) -> dict:
     """샘플을 고르고 문구와 할인율을 고친다. 검사할 묶음(고친 사본)을 돌려준다."""
+    bundle_ids = list(samples)
     bundle_id = st.selectbox(
         "샘플 묶음",
-        list(samples),
+        bundle_ids,
+        index=first_sample_index(bundle_ids),
         format_func=lambda i: sample_label(samples[i]),
         key="sample",
         on_change=forget_report,

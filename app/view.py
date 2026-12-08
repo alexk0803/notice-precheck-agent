@@ -8,6 +8,8 @@ from agent import Finding, Side, load_bundle
 from agent.weekday import KO_WEEKDAYS
 from agent.wording import original_lang
 
+# 심사위원이 처음 여는 화면. 할인율과 요일이 둘 다 틀린 한국어 장면을 먼저 보인다
+FIRST_SAMPLE = "dev-ko-winter-sale"
 WORDING_DOCS = ("notice", "entry_form", "push")
 DOC_LABEL = {
     "notice": "공지",
@@ -73,6 +75,11 @@ def load_samples(folder: Path) -> dict[str, dict]:
     paths = sorted(p for p in folder.glob("*.json") if not p.stem.endswith(".expected"))
     bundles = (load_bundle(p) for p in paths)
     return {b["bundle_id"]: b for b in bundles}
+
+
+def first_sample_index(bundle_ids: list[str]) -> int:
+    """처음 고를 샘플의 위치. FIRST_SAMPLE이 없으면 맨 앞 샘플이다."""
+    return bundle_ids.index(FIRST_SAMPLE) if FIRST_SAMPLE in bundle_ids else 0
 
 
 def sample_label(bundle: dict) -> str:
