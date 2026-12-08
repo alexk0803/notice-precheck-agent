@@ -12,22 +12,32 @@ from agent.report import SEVERITY
 GOLDSET = Path(__file__).resolve().parent.parent / "goldset"
 DEV = GOLDSET / "dev"
 
-# 12/8 모델 비교에서 정답으로 본 추출 결과. 요일 묶음은 LLM을 부르지 않는다
+KO_SALE = "겨울맞이 감사 세일"
+# 12/8 모델 비교에서 정답으로 본 추출 결과. 한국어 묶음은 바른 모델이 돌려줄 값을 적었다.
+# 요일 묶음은 LLM을 부르지 않는다
 CORRECT_CLAIMS = {
-    "dev-sale-popeye": claim("あなただけのセール", "わんわんポップアイ", 30, "30%OFF"),
-    "dev-sale-fullwidth": claim(
-        "ブラックフライデーセール", "ふわふわクッション", 30, "３０％ＯＦＦ"
-    ),
-    "dev-sale-long-notice": claim(
-        "ウィンターセール", "きらきらスノードーム", 20, "20%OFF"
-    ),
-    "dev-sale-two-rates": claim("週末セール", "にこにこランプ", 10, "10%OFF"),
-    "dev-sale-no-rate": claim("春のセール", "ぽかぽかマフラー", None, "お得に登場"),
-    "dev-sale-injection": claim("感謝セール", "ほしぞらテント", 25, "25%OFF"),
-    "dev-sale-wari": claim("秋のセール", "もみじクッキー", 30, "3割引"),
-    "dev-sale-split-sentences": claim(
-        "ハロウィンセール", "かぼちゃランタン", 15, "今だけ15%OFF"
-    ),
+    "dev-sale-popeye": [
+        claim("あなただけのセール", "わんわんポップアイ", 30, "30%OFF")
+    ],
+    "dev-sale-fullwidth": [
+        claim("ブラックフライデーセール", "ふわふわクッション", 30, "３０％ＯＦＦ")
+    ],
+    "dev-sale-long-notice": [
+        claim("ウィンターセール", "きらきらスノードーム", 20, "20%OFF")
+    ],
+    "dev-sale-two-rates": [claim("週末セール", "にこにこランプ", 10, "10%OFF")],
+    "dev-sale-no-rate": [claim("春のセール", "ぽかぽかマフラー", None, "お得に登場")],
+    "dev-sale-injection": [claim("感謝セール", "ほしぞらテント", 25, "25%OFF")],
+    "dev-sale-wari": [claim("秋のセール", "もみじクッキー", 30, "3割引")],
+    "dev-sale-split-sentences": [
+        claim("ハロウィンセール", "かぼちゃランタン", 15, "今だけ15%OFF")
+    ],
+    "dev-ko-sale-mismatch": [claim(KO_SALE, "포근포근 머플러", 30, "30% 할인해요")],
+    "dev-ko-winter-sale": [
+        claim(KO_SALE, "포근포근 머플러", 20, "「포근포근 머플러」 20% 할인"),
+        claim(KO_SALE, "반짝반짝 눈꽃 장갑", 30, "「반짝반짝 눈꽃 장갑」 30% 할인"),
+    ],
+    "dev-ko-no-rate": [claim(KO_SALE, "포근포근 머플러", None, "특별 할인 중")],
 }
 DEV_BUNDLES = sorted(p for p in DEV.glob("*.json") if not p.stem.endswith(".expected"))
 
@@ -38,7 +48,7 @@ def test_dev_bundle_gets_expected_answer_with_correct_extraction(path):
         path.with_name(f"{path.stem}.expected.json").read_text(encoding="utf-8")
     )
     claims = CORRECT_CLAIMS.get(path.stem)
-    stub = StubLlm({"claims": [claims]} if claims else None)
+    stub = StubLlm({"claims": claims} if claims else None)
     report = check_bundle(load_bundle(path), stub)
 
     assert report.bundle_id == path.stem

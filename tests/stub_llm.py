@@ -30,8 +30,11 @@ def claim(sale, item, pct, evidence):
     }
 
 
-def bundle(notice, sales=(), period=None, **docs):
-    """공지와 설정만 있는 시험용 묶음. sales는 (세일, 아이템, 할인율)의 목록이다."""
+def bundle(notice, sales=(), period=None, lang=None, **docs):
+    """공지와 설정만 있는 시험용 묶음. sales는 (세일, 아이템, 할인율)의 목록이다.
+
+    lang이 ko면 문구를 한국어 원문으로 넣고, 없으면 일본어 원문에 대역 "-"을 붙인다.
+    """
     settings = {
         "sales": [
             {"target": item, "sale_type": sale, "discount_pct": pct}
@@ -40,14 +43,20 @@ def bundle(notice, sales=(), period=None, **docs):
     }
     if period:
         settings["period"] = {"start": period[0], "end": period[1]}
-    wording = {"notice": {"ja": notice, "ko": "-"}}
-    wording.update({doc: {"ja": text, "ko": "-"} for doc, text in docs.items()})
-    return {
+    texts = {"notice": notice, **docs}
+    if lang == "ko":
+        wording = {doc: {"ko": text} for doc, text in texts.items()}
+    else:
+        wording = {doc: {"ja": text, "ko": "-"} for doc, text in texts.items()}
+    made = {
         "bundle_id": "test",
         "event_name": "test",
         "wording": wording,
         "event_settings": settings,
     }
+    if lang:
+        made["lang"] = lang
+    return made
 
 
 def findings_of(report, check):

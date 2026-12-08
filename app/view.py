@@ -4,6 +4,7 @@ import copy
 from pathlib import Path
 
 from agent import Finding, load_bundle
+from agent.wording import original_lang
 
 WORDING_DOCS = ("notice", "entry_form", "push")
 DOC_LABEL = {
@@ -42,10 +43,11 @@ def sample_label(bundle: dict) -> str:
 
 
 def edited_bundle(bundle: dict, wording: dict[str, str], discounts: list[int]) -> dict:
-    """화면에서 고친 문구와 할인율을 넣은 사본. 원래 묶음은 그대로 둔다."""
+    """화면에서 고친 문구(원문)와 할인율을 넣은 사본. 원래 묶음은 그대로 둔다."""
     edited = copy.deepcopy(bundle)
-    for doc, ja in wording.items():
-        edited["wording"][doc]["ja"] = ja
+    lang = original_lang(bundle)
+    for doc, text in wording.items():
+        edited["wording"][doc][lang] = text
     for row, pct in zip(edited["event_settings"].get("sales", []), discounts):
         row["discount_pct"] = pct
     return edited

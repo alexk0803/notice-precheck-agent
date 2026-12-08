@@ -1,11 +1,14 @@
 """할인율 검사. LLM의 답을 정해 두고, 공지와 설정의 대조와 묶음 판정을 본다."""
 
+import hashlib
+import json
 from pathlib import Path
 
 import pytest
 from stub_llm import StubLlm, bundle, claim, findings_of, pair
 
 from agent import LlmError, check_bundle, load_bundle
+from agent.discount import INSTRUCTIONS
 
 DEV = Path(__file__).resolve().parent.parent / "goldset" / "dev"
 POPEYE = load_bundle(DEV / "dev-sale-popeye.json")
@@ -253,3 +256,70 @@ def test_unnamed_sale_stays_apart_when_several_rows_share_the_item():
     )
     refs = {f.sides[0].ref for f in findings_of(report, "discount")}
     assert "notice[にこにこランプ/*].discount_pct" in refs
+
+
+KO_SALE = "겨울맞이 감사 세일"
+KO_NOTICE = f"「{KO_SALE}」에서 「포근포근 머플러」를 30% 할인해요!"
+
+
+class SpyLlm(StubLlm):
+    """받은 지시문과 문구를 남긴다."""
+
+    def extract(self, instruction, text):
+        self.sent = (instruction, text)
+        return super().extract(instruction, text)
+
+
+def test_korean_notice_30_against_settings_10_is_critical():
+    spy = SpyLlm(
+        {
+            "claims": [
+                claim(KO_SALE, "포근포근 머플러", 30, "「포근포근 머플러」를 30% 할인")
+            ]
+        }
+    )
+    report = check_bundle(
+        bundle(KO_NOTICE, [(KO_SALE, "포근포근 머플러", 10)], lang="ko"), spy
+    )
+    assert report.verdict == "blocked"
+    [finding] = findings_of(report, "discount")
+    assert finding.status == "critical"
+    assert pair(finding) == {
+        (f"notice[포근포근 머플러/{KO_SALE}].discount_pct", 30),
+        (f"event_settings[포근포근 머플러/{KO_SALE}].discount_pct", 10),
+    }
+    instruction, text = spy.sent
+    assert text == KO_NOTICE
+    assert "from the Korean notice" in instruction
+    assert "Japanese" not in instruction
+
+
+@pytest.mark.parametrize("word", ["할인", "세일"])
+def test_korean_discount_words_call_the_llm_without_settings(word):
+    stub = StubLlm({"claims": []})
+    check_bundle(bundle(f"「포근포근 머플러」 {word} 소식!", lang="ko"), stub)
+    assert stub.calls == 1
+
+
+def test_korean_notice_without_marker_or_sales_makes_no_llm_call():
+    stub = StubLlm()
+    report = check_bundle(
+        bundle("「겨울 사진 공모전」에 많이 참여해 주세요!", lang="ko"), stub
+    )
+    assert stub.calls == 0
+    assert report.findings == ()
+    assert report.verdict == "releasable"
+
+
+def test_japanese_instruction_matches_the_saved_responses():
+    """저장된 응답은 지시문으로 찾는다. 일본어 지시문이 한 글자라도 바뀌면 저장된 응답을 모두 다시 기록해야 한다."""
+    saved = {
+        json.loads(p.read_text(encoding="utf-8"))["instruction_sha256"]
+        for p in (DEV / "responses").glob("*.json")
+    }
+    current = {
+        lang: hashlib.sha256(text.encode()).hexdigest()
+        for lang, text in INSTRUCTIONS.items()
+    }
+    assert current["ja"] in saved
+    assert saved <= set(current.values())

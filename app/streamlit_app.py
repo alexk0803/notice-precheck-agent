@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import streamlit as st
 
 from agent import check_bundle, make_llm
+from agent.wording import original_lang, original_text
 from app.view import (
     CHECK_LABEL,
     DOC_LABEL,
@@ -52,12 +53,14 @@ def intake(samples: dict[str, dict]) -> dict:
     wording = {}
     for doc in WORDING_DOCS:
         if doc in bundle["wording"]:
-            text = bundle["wording"][doc]
             # 키에 묶음 id를 넣어서 샘플을 바꾸면 고친 내용이 처음으로 돌아간다
             wording[doc] = st.text_area(
-                DOC_LABEL[doc], text["ja"], key=f"{bundle_id}:{doc}"
+                DOC_LABEL[doc], original_text(bundle, doc), key=f"{bundle_id}:{doc}"
             )
-            st.caption("번역: " + text["ko"].replace("\n", "  \n"))
+            # 원문이 한국어가 아니면 한국어 대역을 함께 보인다
+            if original_lang(bundle) != "ko":
+                translation = bundle["wording"][doc]["ko"]
+                st.caption("번역: " + translation.replace("\n", "  \n"))
 
     st.subheader("설정")
     settings = bundle["event_settings"]

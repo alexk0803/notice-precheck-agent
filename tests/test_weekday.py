@@ -115,3 +115,92 @@ def test_entry_form_and_push_are_checked_too():
         ("push[日付].start_weekday", "critical"),
     }
     assert report.verdict == "blocked"
+
+
+KO_PERIOD = ("2026-12-18T00:00:00+09:00", "2026-12-24T23:59:00+09:00")
+
+# 한국어 원문(lang: ko). (문구 한 줄, 설정 기간, 기대: (요일 ref, 적힌 요일, 날짜 값, 판정)의 목록)
+KO_CASES = [
+    pytest.param(
+        "응모 기간: 2026년 12월 18일(금) ~ 12월 24일(금) 23:59",
+        KO_PERIOD,
+        [
+            ("notice[응모 기간].start_weekday", "금", "2026-12-18", "match"),
+            ("notice[응모 기간].end_weekday", "금", "2026-12-24", "critical"),
+        ],
+        id="띄어 쓴 이름, 틀린 끝 요일",
+    ),
+    pytest.param(
+        "응모 기간: 2026년 12월 18일(금) ~ 12월 24일(목) 23:59",
+        KO_PERIOD,
+        [
+            ("notice[응모 기간].start_weekday", "금", "2026-12-18", "match"),
+            ("notice[응모 기간].end_weekday", "목", "2026-12-24", "match"),
+        ],
+        id="고친 끝 요일",
+    ),
+    pytest.param(
+        "이벤트 기간 : 2026.12.18(금) 15:00 ~ 2026.12.24(목) 23:59",
+        None,
+        [
+            ("notice[이벤트 기간].start_weekday", "금", "2026-12-18", "match"),
+            ("notice[이벤트 기간].end_weekday", "목", "2026-12-24", "match"),
+        ],
+        id="점으로 쓴 날짜, 콜론 앞 공백",
+    ),
+    pytest.param(
+        "마감: 12.24(목)",
+        KO_PERIOD,
+        [("notice[마감].start_weekday", "목", "2026-12-24", "match")],
+        id="연도 없는 점 날짜",
+    ),
+    pytest.param(
+        "12/24(목요일)",
+        KO_PERIOD,
+        [("notice[날짜].start_weekday", "목", "2026-12-24", "match")],
+        id="빗금 날짜, 요일까지 씀, 이름 없음",
+    ),
+    pytest.param(
+        "- 결과 발표: 12월 28일(화)",
+        KO_PERIOD,
+        [("notice[결과 발표].start_weekday", "화", "2026-12-28", "critical")],
+        id="목록 기호는 이름에 넣지 않음",
+    ),
+    pytest.param(
+        "선물 받기, 마감: 2026년 1월 1일(목)",
+        None,
+        [("notice[마감].start_weekday", "목", "2026-01-01", "match")],
+        id="쉼표 뒤부터 이름",
+    ),
+]
+
+
+@pytest.mark.parametrize(("line", "period", "want"), KO_CASES)
+def test_korean_weekday_formats(line, period, want):
+    stub = StubLlm()
+    report = check_bundle(bundle(line, period=period, lang="ko"), stub)
+    got = [
+        (f.sides[0].ref, f.sides[0].value, f.sides[1].value, f.status)
+        for f in findings_of(report, "weekday")
+    ]
+    assert got == want
+    assert stub.calls == 0
+
+
+def test_korean_mismatch_reason_names_both_weekdays():
+    report = check_bundle(
+        bundle("마감: 12월 24일(금)", period=KO_PERIOD, lang="ko"), StubLlm()
+    )
+    [finding] = findings_of(report, "weekday")
+    assert finding.reason == "2026-12-24은 목요일인데 금요일로 적힘"
+    assert report.verdict == "blocked"
+
+
+def test_japanese_weekday_in_korean_bundle_is_not_read_as_korean():
+    """원문 언어의 표기만 읽는다. 일본어 묶음의 한국어 대역도 읽지 않는다."""
+    ko_bundle = bundle("마감: 12/24(木)", period=KO_PERIOD, lang="ko")
+    ja_bundle = bundle("締切：12/24(木)", period=KO_PERIOD)
+    ja_bundle["wording"]["notice"]["ko"] = "마감: 12월 24일(금)"
+    assert findings_of(check_bundle(ko_bundle, StubLlm()), "weekday") == []
+    [finding] = findings_of(check_bundle(ja_bundle, StubLlm()), "weekday")
+    assert finding.status == "match"
