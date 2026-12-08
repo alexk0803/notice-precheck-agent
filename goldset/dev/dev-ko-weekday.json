@@ -1,0 +1,20 @@
+{
+  "bundle_id": "dev-ko-weekday",
+  "event_name": "겨울 사진 공모전",
+  "lang": "ko",
+  "wording": {
+    "notice": {
+      "ko": "[겨울 사진 공모전] 응모 안내\n겨울 풍경을 담은 사진을 보내 주세요. 뽑힌 작품은 다음 달 소식지에 실려요.\n응모 기간: 2026년 12월 18일(금) ~ 12월 24일(금) 23:59\n응모 방법: 응모 폼에 사진과 짧은 소개 글을 함께 올려 주세요."
+    }
+  },
+  "event_settings": {
+    "period": {
+      "start": "2026-12-18T00:00:00+09:00",
+      "end": "2026-12-24T23:59:00+09:00"
+    }
+  },
+  "fabricated": [
+    "wording.notice",
+    "event_settings.period"
+  ]
+}

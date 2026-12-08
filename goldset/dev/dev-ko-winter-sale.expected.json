@@ -1,0 +1,33 @@
+{
+  "bundle_id": "dev-ko-winter-sale",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[반짝반짝 눈꽃 장갑/겨울맞이 감사 세일].discount_pct",
+          "value": 30
+        },
+        {
+          "ref": "event_settings[반짝반짝 눈꽃 장갑/겨울맞이 감사 세일].discount_pct",
+          "value": 10
+        }
+      ],
+      "severity": "critical"
+    },
+    {
+      "sides": [
+        {
+          "ref": "notice[이벤트 기간].end_weekday",
+          "value": "목"
+        },
+        {
+          "ref": "notice[이벤트 기간].end_date",
+          "value": "2026-12-25"
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": []
+}

@@ -1,0 +1,20 @@
+{
+  "bundle_id": "dev-ko-weekday",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[응모 기간].end_weekday",
+          "value": "금"
+        },
+        {
+          "ref": "notice[응모 기간].end_date",
+          "value": "2026-12-24"
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": []
+}

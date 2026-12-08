@@ -62,6 +62,51 @@ def test_expected_follows_schema(path):
     assert expected["bundle_id"] == path.name.removesuffix(".expected.json")
 
 
+def wording_bundle(lang, notice, previous_notice=None):
+    bundle = {
+        "bundle_id": "test",
+        "event_name": "test",
+        "wording": {"notice": notice},
+        "event_settings": {},
+    }
+    if lang:
+        bundle["lang"] = lang
+    if previous_notice:
+        bundle["previous_notice"] = previous_notice
+    return bundle
+
+
+@pytest.mark.parametrize(
+    ("lang", "notice", "previous_notice", "valid"),
+    [
+        pytest.param(
+            None, {"ja": "原文", "ko": "대역"}, None, True, id="lang 없음은 ja"
+        ),
+        pytest.param(
+            "ja", {"ja": "原文", "ko": "대역"}, None, True, id="ja 원문과 대역"
+        ),
+        pytest.param(None, {"ja": "原文"}, None, False, id="lang 없음, 대역 없음"),
+        pytest.param("ja", {"ko": "대역"}, None, False, id="ja인데 원문 없음"),
+        pytest.param("ko", {"ko": "원문"}, None, True, id="ko는 원문만"),
+        pytest.param("ko", {"ja": "原文"}, None, False, id="ko인데 원문 없음"),
+        pytest.param(
+            "ko", {"ko": "원문"}, {"ko": "이전"}, True, id="ko 이전 공지도 원문만"
+        ),
+        pytest.param(
+            None,
+            {"ja": "原文", "ko": "대역"},
+            {"ja": "前"},
+            False,
+            id="ja 이전 공지에 대역 없음",
+        ),
+        pytest.param("en", {"ko": "원문"}, None, False, id="없는 언어"),
+    ],
+)
+def test_lang_decides_which_texts_are_required(lang, notice, previous_notice, valid):
+    bundle = wording_bundle(lang, notice, previous_notice)
+    assert BUNDLE_VALIDATOR.is_valid(bundle) is valid
+
+
 def test_ref_pattern_lists_the_same_fields_as_field_enum():
     pattern = SCHEMA["$defs"]["ref"]["pattern"]
     fields = re.search(r"\\\.\(([^)]*)\)\$$", pattern).group(1).split("|")
