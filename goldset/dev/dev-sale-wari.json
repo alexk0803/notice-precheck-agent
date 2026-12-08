@@ -1,0 +1,19 @@
+{
+  "bundle_id": "dev-sale-wari",
+  "event_name": "秋のセール",
+  "wording": {
+    "notice": {
+      "ja": "「秋のセール」で「もみじクッキー」が3割引！",
+      "ko": "「가을 세일」에서 「단풍 쿠키」가 3할 할인!"
+    }
+  },
+  "event_settings": {
+    "sales": [
+      {
+        "target": "もみじクッキー",
+        "sale_type": "秋のセール",
+        "discount_pct": 30
+      }
+    ]
+  }
+}

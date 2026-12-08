@@ -1,0 +1,270 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bundle.schema.json",
+  "title": "이벤트 묶음",
+  "description": "이벤트 묶음 하나의 형식이다. 기준 답안 파일의 형식은 $defs/expected에 있다. 확정 뒤로는 선택 항목을 더하기만 한다.",
+  "type": "object",
+  "required": ["bundle_id", "event_name", "wording", "event_settings"],
+  "additionalProperties": false,
+  "if": {"required": ["lang"], "properties": {"lang": {"const": "ko"}}},
+  "then": {"$ref": "#/$defs/original_ko"},
+  "else": {"$ref": "#/$defs/original_ja"},
+  "properties": {
+    "bundle_id": {
+      "description": "묶음 이름. 파일 이름(확장자 앞)과 같아야 한다. 이 규칙은 tests/test_goldset_format.py가 확인한다.",
+      "$ref": "#/$defs/bundle_id"
+    },
+    "event_name": {"type": "string", "minLength": 1},
+    "lang": {
+      "description": "문구 원문의 언어. 없으면 ja다. ja면 문구마다 원문 ja와 한국어 대역 ko가 모두 있어야 하고, ko면 원문 ko만 있으면 된다.",
+      "enum": ["ja", "ko"]
+    },
+    "wording": {
+      "description": "문구. 에이전트는 lang 언어의 원문을 읽는다. lang이 ja면 ko는 사람과 화면이 읽는 한국어 대역이고, ja의 틀린 곳도 그대로 옮긴다.",
+      "type": "object",
+      "required": ["notice"],
+      "additionalProperties": false,
+      "properties": {
+        "notice": {"$ref": "#/$defs/text"},
+        "entry_form": {"$ref": "#/$defs/text"},
+        "push": {"$ref": "#/$defs/text"}
+      }
+    },
+    "event_settings": {
+      "description": "설정. 아래 칸 말고도 사례에 필요한 칸을 넣을 수 있다. 자주 쓰이는 칸은 나중에 여기에 더한다.",
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "period": {
+          "type": "object",
+          "required": ["start", "end"],
+          "additionalProperties": false,
+          "properties": {
+            "start": {"$ref": "#/$defs/jst_datetime"},
+            "end": {"$ref": "#/$defs/jst_datetime"}
+          }
+        },
+        "sales": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["target", "sale_type", "discount_pct"],
+            "additionalProperties": false,
+            "properties": {
+              "target": {"type": "string", "minLength": 1},
+              "sale_type": {"type": "string", "minLength": 1},
+              "discount_pct": {"type": "integer", "minimum": 0, "maximum": 100}
+            }
+          }
+        },
+        "prices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["item_id", "price"],
+            "additionalProperties": false,
+            "properties": {
+              "item_id": {"type": "string", "minLength": 1},
+              "price": {"type": "integer", "minimum": 0}
+            }
+          }
+        },
+        "unlock_conditions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["target", "condition"],
+            "additionalProperties": false,
+            "properties": {
+              "target": {"type": "string", "minLength": 1},
+              "condition": {"type": "string", "minLength": 1}
+            }
+          }
+        },
+        "schedule": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["label", "at"],
+            "additionalProperties": false,
+            "properties": {
+              "label": {"type": "string", "minLength": 1},
+              "at": {"$ref": "#/$defs/jst_datetime"}
+            }
+          }
+        },
+        "missions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["mission_id", "tag"],
+            "additionalProperties": false,
+            "properties": {
+              "mission_id": {"type": "string", "minLength": 1},
+              "tag": {"type": "string", "minLength": 1}
+            }
+          }
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["item_id", "replica_allowed"],
+            "additionalProperties": false,
+            "properties": {
+              "item_id": {"type": "string", "minLength": 1},
+              "replica_allowed": {"type": "boolean"}
+            }
+          }
+        }
+      }
+    },
+    "item_info": {
+      "description": "문구가 가리키는 아이템의 정보",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["item_id", "name"],
+        "additionalProperties": false,
+        "properties": {
+          "item_id": {"type": "string", "minLength": 1},
+          "name": {"type": "string", "minLength": 1},
+          "list_price": {"type": "integer", "minimum": 0},
+          "rarity": {"type": "string", "minLength": 1},
+          "recipe_no": {"type": "string", "minLength": 1},
+          "replica_eligible": {"type": "boolean"}
+        }
+      }
+    },
+    "previous_notice": {"$ref": "#/$defs/text"},
+    "audience_summary": {
+      "description": "발송 대상의 조건과 인원 수. 개인 정보는 넣지 않는다(NFR-08).",
+      "type": "object",
+      "required": ["condition", "count"],
+      "additionalProperties": false,
+      "properties": {
+        "condition": {"type": "string", "minLength": 1},
+        "count": {"type": "integer", "minimum": 0},
+        "winners_count": {"type": "integer", "minimum": 0}
+      }
+    },
+    "source": {
+      "description": "근거가 된 공개 장애 공지의 날짜와 제목(DR-04)",
+      "type": "object",
+      "required": ["date", "title"],
+      "additionalProperties": false,
+      "properties": {
+        "date": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+        "title": {"type": "string", "minLength": 1}
+      }
+    },
+    "fabricated": {
+      "description": "장애 공지에 없어서 지어낸 칸의 경로 목록(DR-03). 예: event_settings.sales",
+      "type": "array",
+      "items": {"type": "string", "minLength": 1}
+    }
+  },
+  "$defs": {
+    "original_ja": {
+      "description": "lang이 ja거나 없을 때. 문구와 이전 공지마다 원문 ja와 한국어 대역 ko가 모두 있어야 한다.",
+      "properties": {
+        "wording": {"additionalProperties": {"required": ["ja", "ko"]}},
+        "previous_notice": {"required": ["ja", "ko"]}
+      }
+    },
+    "original_ko": {
+      "description": "lang이 ko일 때. 문구와 이전 공지마다 원문 ko만 있으면 된다.",
+      "properties": {
+        "wording": {"additionalProperties": {"required": ["ko"]}},
+        "previous_notice": {"required": ["ko"]}
+      }
+    },
+    "bundle_id": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+    "text": {
+      "description": "문구 하나. 어느 언어가 있어야 하는지는 묶음의 lang에 따라 original_ja나 original_ko가 정한다.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ja": {"type": "string", "minLength": 1},
+        "ko": {"type": "string", "minLength": 1}
+      }
+    },
+    "jst_datetime": {
+      "description": "일본 시간 오프셋(+09:00)을 붙인 ISO 날짜·시각",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\+09:00$"
+    },
+    "field": {
+      "description": "ref의 마지막 칸. ref의 pattern에도 같은 목록이 있고, 둘이 같은지는 tests/test_goldset_format.py가 확인한다.",
+      "enum": [
+        "discount_pct",
+        "price",
+        "list_price",
+        "start_date",
+        "start_weekday",
+        "end_date",
+        "end_weekday",
+        "start_time",
+        "end_time",
+        "rarity",
+        "recipe_no",
+        "replica_eligible",
+        "unlock_condition",
+        "tag",
+        "schedule",
+        "privilege",
+        "audience_condition",
+        "audience_count"
+      ]
+    },
+    "ref": {
+      "description": "문서[대상].항목. 예: notice[わんわんポップアイ/あなただけのセール].discount_pct, notice[応募期間].end_weekday",
+      "type": "string",
+      "pattern": "^(notice|entry_form|push|event_settings|item_info|previous_notice|audience_summary)\\[[^\\[\\]]+\\]\\.(discount_pct|price|list_price|start_date|start_weekday|end_date|end_weekday|start_time|end_time|rarity|recipe_no|replica_eligible|unlock_condition|tag|schedule|privilege|audience_condition|audience_count)$"
+    },
+    "expected": {
+      "title": "기준 답안",
+      "description": "<묶음 id>.expected.json의 형식. 에이전트가 읽지 않도록 묶음과 다른 파일에 둔다.",
+      "type": "object",
+      "required": ["bundle_id", "verdict", "mismatches", "missing"],
+      "additionalProperties": false,
+      "properties": {
+        "bundle_id": {"$ref": "#/$defs/bundle_id"},
+        "verdict": {"enum": ["releasable", "blocked"]},
+        "mismatches": {
+          "description": "불일치 쌍. 두 쪽의 순서는 따지지 않는다.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["sides", "severity"],
+            "additionalProperties": false,
+            "properties": {
+              "sides": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "object",
+                  "required": ["ref", "value"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "ref": {"$ref": "#/$defs/ref"},
+                    "value": {"type": ["string", "number", "boolean", "null"]}
+                  }
+                }
+              },
+              "severity": {"enum": ["critical", "warning"]}
+            }
+          }
+        },
+        "missing": {
+          "description": "확인 불가여야 하는 묶음에서, 정보가 빠졌거나 값을 정할 수 없는 곳",
+          "type": "array",
+          "items": {"$ref": "#/$defs/ref"}
+        },
+        "case": {"description": "재현 묶음이면 사례의 날짜", "type": "string"}
+      }
+    }
+  }
+}

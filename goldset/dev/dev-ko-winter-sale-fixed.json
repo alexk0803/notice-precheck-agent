@@ -1,0 +1,33 @@
+{
+  "bundle_id": "dev-ko-winter-sale-fixed",
+  "event_name": "겨울맞이 감사 세일",
+  "lang": "ko",
+  "wording": {
+    "notice": {
+      "ko": "「겨울맞이 감사 세일」 안내\n한 해 동안 함께해 주신 여러분께 감사의 마음을 담아 겨울 아이템을 할인해요!\n이벤트 기간: 2026년 12월 18일(금) 15:00 ~ 12월 25일(금) 23:59\n- 「포근포근 머플러」 20% 할인\n- 「반짝반짝 눈꽃 장갑」 30% 할인\n※ 할인은 이벤트 기간에만 적용돼요. 기간이 끝나면 원래 가격으로 돌아가요."
+    }
+  },
+  "event_settings": {
+    "period": {
+      "start": "2026-12-18T15:00:00+09:00",
+      "end": "2026-12-25T23:59:00+09:00"
+    },
+    "sales": [
+      {
+        "target": "포근포근 머플러",
+        "sale_type": "겨울맞이 감사 세일",
+        "discount_pct": 20
+      },
+      {
+        "target": "반짝반짝 눈꽃 장갑",
+        "sale_type": "겨울맞이 감사 세일",
+        "discount_pct": 30
+      }
+    ]
+  },
+  "fabricated": [
+    "wording.notice",
+    "event_settings.period",
+    "event_settings.sales"
+  ]
+}

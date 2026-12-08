@@ -278,7 +278,8 @@ NFR-04(1분), NFR-07(재시도와 시간 상한), NFR-12(호출 수 상한)를 �
 | 칸 | 내용 |
 | --- | --- |
 | `bundle_id` | 묶음 이름 |
-| `wording.notice`, `wording.entry_form`, `wording.push` | 문구. 있는 것만 넣는다. 일본어 원문(`ja`)과 한국어 대역(`ko`). 에이전트는 `ja`만 읽는다. `ko`는 사람 비교와 화면용이고, 원문의 틀린 곳을 그대로 옮긴다 |
+| `lang` | 선택. 문구 원문의 언어(`ja` 또는 `ko`). 없으면 `ja`다. 한국어 심사위원에게 보여 줄 개발용 묶음만 `ko`로 쓴다 |
+| `wording.notice`, `wording.entry_form`, `wording.push` | 문구. 있는 것만 넣는다. `lang`이 `ja`면 일본어 원문(`ja`)과 한국어 대역(`ko`)을 둘 다 넣고, `ko`면 한국어 원문(`ko`)만 넣는다. 에이전트는 원문만 읽는다. 대역은 사람 비교와 화면용이고, 원문의 틀린 곳을 그대로 옮긴다 |
 | `event_settings` | 설정 |
 | `item_info` | 문구가 가리키는 아이템의 정보 |
 | `previous_notice` | 이전 공지 |

@@ -1,0 +1,21 @@
+{
+  "bundle_id": "dev-weekday-model-boshu",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[応募期間].end_weekday",
+          "value": "水"
+        },
+        {
+          "ref": "notice[応募期間].end_date",
+          "value": "2025-05-06"
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2025-04-28"
+}

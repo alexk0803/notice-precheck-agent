@@ -1,1 +1,2 @@
-# 에이전트는 지금 표준 라이브러리만 쓴다. 화면을 만들 때 streamlit을 버전을 고정해서 더한다.
+# 묶음 형식(goldset/bundle.schema.json)을 확인한다
+jsonschema==4.26.0

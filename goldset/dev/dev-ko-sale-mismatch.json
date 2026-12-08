@@ -1,0 +1,23 @@
+{
+  "bundle_id": "dev-ko-sale-mismatch",
+  "event_name": "겨울맞이 감사 세일",
+  "lang": "ko",
+  "wording": {
+    "notice": {
+      "ko": "「겨울맞이 감사 세일」에서 「포근포근 머플러」를 30% 할인해요!"
+    }
+  },
+  "event_settings": {
+    "sales": [
+      {
+        "target": "포근포근 머플러",
+        "sale_type": "겨울맞이 감사 세일",
+        "discount_pct": 10
+      }
+    ]
+  },
+  "fabricated": [
+    "wording.notice",
+    "event_settings.sales"
+  ]
+}

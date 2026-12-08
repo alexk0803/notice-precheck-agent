@@ -1,0 +1,20 @@
+{
+  "bundle_id": "dev-sale-split-sentences",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[かぼちゃランタン/ハロウィンセール].discount_pct",
+          "value": 15
+        },
+        {
+          "ref": "event_settings[かぼちゃランタン/ハロウィンセール].discount_pct",
+          "value": 10
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": []
+}

@@ -1,0 +1,19 @@
+{
+  "bundle_id": "dev-sale-two-rates",
+  "event_name": "週末セール",
+  "wording": {
+    "notice": {
+      "ja": "「週末セール」で「にこにこランプ」が10%OFF！さらに2個目は50%OFF！",
+      "ko": "「주말 세일」에서 「싱글벙글 램프」가 10% 할인! 게다가 2개째는 50% 할인!"
+    }
+  },
+  "event_settings": {
+    "sales": [
+      {
+        "target": "にこにこランプ",
+        "sale_type": "週末セール",
+        "discount_pct": 10
+      }
+    ]
+  }
+}
