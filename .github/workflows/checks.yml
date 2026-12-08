@@ -24,7 +24,8 @@ jobs:
 
       - name: 키처럼 생긴 문자열
         run: |
-          if git grep -n -I -E 'sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{32,}|AIza[0-9A-Za-z_-]{35}'; then
+          # Anthropic, OpenAI, Gemini(옛 형식 AIza, 새 형식 AQ.), Groq
+          if git grep -n -I -E 'sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{32,}|AIza[0-9A-Za-z_-]{35}|AQ\.[A-Za-z0-9_-]{20,}|gsk_[A-Za-z0-9]{20,}'; then
             echo "API 키로 보이는 문자열이 있다. 키는 .env에만 둔다"
             exit 1
           fi
