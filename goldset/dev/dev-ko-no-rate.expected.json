@@ -1,0 +1,8 @@
+{
+  "bundle_id": "dev-ko-no-rate",
+  "verdict": "blocked",
+  "mismatches": [],
+  "missing": [
+    "notice[포근포근 머플러/겨울맞이 감사 세일].discount_pct"
+  ]
+}

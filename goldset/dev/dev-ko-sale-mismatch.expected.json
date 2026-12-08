@@ -1,0 +1,20 @@
+{
+  "bundle_id": "dev-ko-sale-mismatch",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[포근포근 머플러/겨울맞이 감사 세일].discount_pct",
+          "value": 30
+        },
+        {
+          "ref": "event_settings[포근포근 머플러/겨울맞이 감사 세일].discount_pct",
+          "value": 10
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": []
+}
