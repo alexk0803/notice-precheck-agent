@@ -99,16 +99,16 @@ def compare_date(notation, doc, label, role, match, period) -> Finding:
         f"{doc}[{label}].{role}_date", day.isoformat() if day else None, match[0]
     )
     if day is None:
-        status = "unverifiable"
+        status, stage = "unverifiable", "extract"
         reason = "연도를 정할 수 없거나 달력에 없는 날짜라 요일을 계산할 수 없음"
     elif notation.weekdays[day.weekday()] == written:
-        status = "match"
+        status, stage = "match", "compare"
         reason = f"{day.isoformat()}은 {written_ko}요일"
     else:
-        status = mismatch_status(weekday_side.ref)
+        status, stage = mismatch_status(weekday_side.ref), "compare"
         actual = KO_WEEKDAYS[day.weekday()]
         reason = f"{day.isoformat()}은 {actual}요일인데 {written_ko}요일로 적힘"
-    return Finding(CHECK, status, (weekday_side, date_side), reason, "code")
+    return Finding(CHECK, status, (weekday_side, date_side), reason, "code", stage)
 
 
 def resolve_date(match, period: dict | None) -> date | None:

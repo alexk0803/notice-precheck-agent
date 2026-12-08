@@ -99,6 +99,26 @@ def test_weekday_formats(line, period, want):
     assert got == want
 
 
+@pytest.mark.parametrize(
+    ("line", "period", "want"),
+    [
+        pytest.param("2026年1月1日(水)", None, ("critical", "compare"), id="틀린 요일"),
+        pytest.param("2026/1/1(木)", None, ("match", "compare"), id="맞는 요일"),
+        pytest.param(
+            "1/1(木)", None, ("unverifiable", "extract"), id="연도도 기간도 없음"
+        ),
+        pytest.param(
+            "2/30(月)", PERIOD_2025, ("unverifiable", "extract"), id="달력에 없는 날짜"
+        ),
+    ],
+)
+def test_weekday_stage(line, period, want):
+    """날짜를 읽지 못하면 추출 단계, 읽은 날짜로 요일을 맞춰 봤으면 대조 단계다."""
+    report = check_bundle(bundle(line, period=period), StubLlm())
+    [finding] = findings_of(report, "weekday")
+    assert (finding.status, finding.stage) == want
+
+
 def test_entry_form_and_push_are_checked_too():
     report = check_bundle(
         bundle(

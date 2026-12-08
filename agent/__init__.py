@@ -2,7 +2,7 @@
 
 from agent.check import InvalidBundle, check_bundle, load_bundle
 from agent.llm import LlmClient, LlmError, make_llm
-from agent.report import Finding, LlmUsage, Report, Side, Status
+from agent.report import Finding, LlmUsage, Report, Side, Stage, Status
 
 __all__ = [
     "Finding",
@@ -12,6 +12,7 @@ __all__ = [
     "LlmUsage",
     "Report",
     "Side",
+    "Stage",
     "Status",
     "check_bundle",
     "load_bundle",

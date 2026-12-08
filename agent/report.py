@@ -6,6 +6,8 @@ from typing import Literal
 
 Status = Literal["match", "warning", "critical", "unverifiable"]
 Verdict = Literal["releasable", "blocked"]
+# 판정이 정해진 단계. 실패를 원인별로 세는 데 쓴다
+Stage = Literal["call", "extract", "compare"]
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,10 @@ class Finding:
     sides: tuple[Side, Side]
     reason: str
     method: Literal["code", "llm"]
+    # call: LLM 호출이 실패했거나 응답을 쓸 수 없다.
+    # extract: 문구에서 값을 읽지 못해 확인 불가다.
+    # compare: 읽은 값을 설정과 대조해 정했다. 짝이 되는 설정 줄이 없는 확인 불가도 여기다.
+    stage: Stage
 
 
 @dataclass(frozen=True)

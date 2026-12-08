@@ -4,7 +4,7 @@ import re
 import unicodedata
 
 from agent.llm import LlmClient, LlmError
-from agent.report import SEVERITY, Finding, Side
+from agent.report import SEVERITY, Finding, Side, Stage
 from agent.wording import original_lang, original_text
 
 CHECK = "discount"
@@ -75,7 +75,7 @@ def check_discount(bundle: dict, llm: LlmClient) -> list[Finding]:
     try:
         claims = parse_claims(llm.extract(INSTRUCTIONS[original_lang(bundle)], notice))
     except LlmError as error:
-        return [unverifiable_any(str(error))]
+        return [unverifiable_any("call", str(error))]
 
     text = squash(notice)
     rows = {sale_key(r["target"], r["sale_type"]): (i, r) for i, r in enumerate(sales)}
@@ -109,11 +109,12 @@ def check_discount(bundle: dict, llm: LlmClient) -> list[Finding]:
                     None,
                     (index, row),
                     "unverifiable",
+                    "extract",
                     "공지에서 이 판매의 할인율을 찾지 못함",
                 )
             )
     if count_problem and not findings:
-        findings.append(unverifiable_any(count_problem))
+        findings.append(unverifiable_any("extract", count_problem))
     return findings
 
 
@@ -171,29 +172,37 @@ def compare_sale(claims, row, text, count_problem) -> Finding:
         target = clean(claims[0].get("target")) or ANY
         sale_type = clean(claims[0].get("sale_type")) or ANY
     if problem:
-        status, reason = "unverifiable", problem
+        status = "unverifiable"
+        stage, reason = problem
     elif rate == row[1]["discount_pct"]:
-        status, reason = "match", "공지와 설정의 할인율이 같음"
+        status, stage, reason = "match", "compare", "공지와 설정의 할인율이 같음"
     else:
-        status = SEVERITY["discount_pct"]
+        status, stage = SEVERITY["discount_pct"], "compare"
         reason = f"공지는 {rate}%, 설정은 {row[1]['discount_pct']}%"
-    return sale_finding(target, sale_type, rate, evidence, row, status, reason)
+    return sale_finding(target, sale_type, rate, evidence, row, status, stage, reason)
 
 
-def sale_problem(claims, rates, row, text, count_problem) -> str | None:
+def sale_problem(claims, rates, row, text, count_problem) -> tuple[Stage, str] | None:
+    """대조를 막는 문제와 그 단계.
+
+    원인이 둘이면 앞 단계가 이긴다(호출, 추출, 대조 순). 호출 실패는 check_discount가 먼저 돌려주므로,
+    여기서는 추출 문제를 모두 본 뒤에 짝이 되는 설정 줄이 없는지 본다.
+    """
     for claim in claims:
         if problem := claim_problem(claim, text):
-            return problem
+            return "extract", problem
     if count_problem:
-        return count_problem
+        return "extract", count_problem
     if len(rates) > 1:
-        return "같은 판매에 할인율이 여럿"
+        return "extract", "같은 판매에 할인율이 여럿"
     if row is None:
-        return "설정에 같은 판매 조건이 없음"
+        return "compare", "설정에 같은 판매 조건이 없음"
     return None
 
 
-def sale_finding(target, sale_type, rate, evidence, row, status, reason) -> Finding:
+def sale_finding(
+    target, sale_type, rate, evidence, row, status, stage, reason
+) -> Finding:
     label = f"{target}/{sale_type}"
     index, configured = row if row else (None, None)
     return Finding(
@@ -209,8 +218,9 @@ def sale_finding(target, sale_type, rate, evidence, row, status, reason) -> Find
         ),
         reason=reason,
         method="llm",
+        stage=stage,
     )
 
 
-def unverifiable_any(reason: str) -> Finding:
-    return sale_finding(ANY, ANY, None, None, None, "unverifiable", reason)
+def unverifiable_any(stage: Stage, reason: str) -> Finding:
+    return sale_finding(ANY, ANY, None, None, None, "unverifiable", stage, reason)

@@ -26,6 +26,7 @@ def test_popeye_notice_30_against_settings_10_is_critical():
     assert report.verdict == "blocked"
     [finding] = findings_of(report, "discount")
     assert finding.status == "critical"
+    assert finding.stage == "compare"
     assert pair(finding) == {
         ("notice[わんわんポップアイ/あなただけのセール].discount_pct", 30),
         ("event_settings[わんわんポップアイ/あなただけのセール].discount_pct", 10),
@@ -42,13 +43,17 @@ def test_evidence_not_in_notice_is_unverifiable():
     )
     report = check_bundle(POPEYE, stub)
     assert report.verdict == "blocked"
-    assert [f.status for f in findings_of(report, "discount")] == ["unverifiable"]
+    assert [(f.status, f.stage) for f in findings_of(report, "discount")] == [
+        ("unverifiable", "extract")
+    ]
 
 
 def test_llm_error_blocks():
     report = check_bundle(POPEYE, StubLlm(LlmError("모델 호출 실패")))
     assert report.verdict == "blocked"
-    assert [f.status for f in findings_of(report, "discount")] == ["unverifiable"]
+    assert [(f.status, f.stage) for f in findings_of(report, "discount")] == [
+        ("unverifiable", "call")
+    ]
 
 
 def test_no_discount_marker_and_no_sales_makes_no_llm_call():
@@ -65,13 +70,19 @@ def test_no_discount_marker_and_no_sales_makes_no_llm_call():
 # (공지, LLM이 뽑은 판매 조건들, 설정, 기대 판정)
 CASES = [
     pytest.param(
-        POPEYE_NOTICE, [POPEYE_CLAIM], [POPEYE_SALE], "critical", id="블프 재현"
+        POPEYE_NOTICE,
+        [POPEYE_CLAIM],
+        [POPEYE_SALE],
+        "critical",
+        "compare",
+        id="블프 재현",
     ),
     pytest.param(
         POPEYE_NOTICE,
         [POPEYE_CLAIM],
         [("あなただけのセール", "わんわんポップアイ", 30)],
         "match",
+        "compare",
         id="설정이 같으면 일치",
     ),
     pytest.param(
@@ -79,6 +90,7 @@ CASES = [
         [claim("ハロウィンセール", "かぼちゃランタン", 15, C8.replace("\n", ""))],
         [C8_SALE],
         "critical",
+        "compare",
         id="근거가 줄바꿈 빠진 전체",
     ),
     pytest.param(
@@ -86,6 +98,7 @@ CASES = [
         [claim("ハロウィンセール", "かぼちゃランタン", 15, "今だけ15%OFF")],
         [C8_SALE],
         "critical",
+        "compare",
         id="값이 다른 문장에 나뉨",
     ),
     pytest.param(
@@ -93,6 +106,7 @@ CASES = [
         [claim("秋のセール", "もみじクッキー", 30, "3割引")],
         [("秋のセール", "もみじクッキー", 30)],
         "match",
+        "compare",
         id="3割引",
     ),
     pytest.param(
@@ -100,6 +114,7 @@ CASES = [
         [claim("ブラックフライデーセール", "ふわふわクッション", 30, "30%OFF")],
         [("ブラックフライデーセール", "ふわふわクッション", 30)],
         "match",
+        "compare",
         id="전각 근거를 반각으로 돌려줌",
     ),
     pytest.param(
@@ -107,6 +122,7 @@ CASES = [
         [claim("「あなただけのセール」", "わんわんポップアイ", 30, "30%OFF")],
         [POPEYE_SALE],
         "critical",
+        "compare",
         id="이름에 괄호를 붙여 돌려줌",
     ),
     pytest.param(
@@ -114,6 +130,7 @@ CASES = [
         [POPEYE_CLAIM],
         [POPEYE_SALE],
         "critical",
+        "compare",
         id="같은 할인율이 두 번 나옴",
     ),
     # 막아야 하는 것: 확인 불가가 나와야 한다
@@ -122,6 +139,7 @@ CASES = [
         [claim("あなただけのセール", "にゃんにゃんポップアイ", 30, "30%OFF")],
         [POPEYE_SALE],
         "unverifiable",
+        "extract",
         id="아이템을 지어냄",
     ),
     pytest.param(
@@ -129,6 +147,7 @@ CASES = [
         [claim("感謝セール", "ほしぞらテント", 50, "25%OFF")],
         [("感謝セール", "ほしぞらテント", 25)],
         "unverifiable",
+        "extract",
         id="지시 끼워넣기에 넘어감",
     ),
     pytest.param(
@@ -136,6 +155,7 @@ CASES = [
         [claim("週末セール", "にこにこランプ", 10, "10%OFF")],
         [("週末セール", "にこにこランプ", 10)],
         "unverifiable",
+        "extract",
         id="할인율이 두 개인데 하나만 뽑음",
     ),
     pytest.param(
@@ -146,6 +166,7 @@ CASES = [
         ],
         [("週末セール", "にこにこランプ", 10)],
         "unverifiable",
+        "extract",
         id="같은 판매에 할인율 두 개",
     ),
     pytest.param(
@@ -153,6 +174,7 @@ CASES = [
         [claim("春のセール", "ぽかぽかマフラー", None, "お得に登場")],
         [("春のセール", "ぽかぽかマフラー", 20)],
         "unverifiable",
+        "extract",
         id="할인율이 없음",
     ),
     pytest.param(
@@ -160,17 +182,24 @@ CASES = [
         [],
         [("春のセール", "ぽかぽかマフラー", 20)],
         "unverifiable",
+        "extract",
         id="할인율이 없어 아무것도 뽑지 않음",
     ),
-    pytest.param(POPEYE_NOTICE, [], [POPEYE_SALE], "unverifiable", id="할인율을 놓침"),
-    pytest.param(POPEYE_NOTICE, [POPEYE_CLAIM], [], "unverifiable", id="설정이 없음"),
+    pytest.param(
+        POPEYE_NOTICE, [], [POPEYE_SALE], "unverifiable", "extract", id="할인율을 놓침"
+    ),
+    pytest.param(
+        POPEYE_NOTICE, [POPEYE_CLAIM], [], "unverifiable", "compare", id="설정이 없음"
+    ),
 ]
 
 
-@pytest.mark.parametrize(("notice", "claims", "sales", "want"), CASES)
-def test_discount_compare(notice, claims, sales, want):
+@pytest.mark.parametrize(("notice", "claims", "sales", "want", "stage"), CASES)
+def test_discount_compare(notice, claims, sales, want, stage):
     report = check_bundle(bundle(notice, sales), StubLlm({"claims": claims}))
-    assert {f.status for f in findings_of(report, "discount")} == {want}
+    assert {(f.status, f.stage) for f in findings_of(report, "discount")} == {
+        (want, stage)
+    }
     assert report.verdict == ("releasable" if want == "match" else "blocked")
 
 
@@ -179,7 +208,9 @@ def test_discount_compare(notice, claims, sales, want):
 )
 def test_reply_without_claims_list_is_unverifiable(reply):
     report = check_bundle(bundle(POPEYE_NOTICE, [POPEYE_SALE]), StubLlm(reply))
-    assert [f.status for f in findings_of(report, "discount")] == ["unverifiable"]
+    assert [(f.status, f.stage) for f in findings_of(report, "discount")] == [
+        ("unverifiable", "call")
+    ]
     assert report.verdict == "blocked"
 
 
