@@ -1,0 +1,15 @@
+{
+  "about": "LLM 호출이 실패하면 할인율은 확인 불가가 되어 차단되고, LLM을 쓰지 않는 요일 검사는 그대로 돈다. LLM_MODE=fake로 띄운 앱에서 돌린다",
+  "mode": "fake",
+  "steps": [
+    ["expect", "가짜 실패"],
+    ["pick", "dev-sale-popeye"],
+    ["check"],
+    ["expect", "차단 · 치명적 0 · 경고 0 · 확인 불가 1"],
+    ["shoot", "1-discount-unverifiable"],
+    ["pick", "dev-weekday-model-boshu"],
+    ["check"],
+    ["expect", "차단 · 치명적 1 · 경고 0 · 확인 불가 0"],
+    ["shoot", "2-weekday-still-checked"]
+  ]
+}

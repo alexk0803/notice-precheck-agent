@@ -1,0 +1,19 @@
+{
+  "about": "시연 장면: 한국어 겨울 세일. 할인율과 요일이 틀려 차단되고, 설정과 문구를 고치면 출고 가능이 된다",
+  "mode": "recorded",
+  "steps": [
+    ["expect", "저장된 응답"],
+    ["pick", "dev-ko-winter-sale"],
+    ["check"],
+    ["expect", "차단 · 치명적 2 · 경고 0 · 확인 불가 0"],
+    ["shoot", "1-blocked"],
+    ["set_discount", "반짝반짝 눈꽃 장갑", 30],
+    ["check"],
+    ["expect", "차단 · 치명적 1 · 경고 0 · 확인 불가 0"],
+    ["shoot", "2-setting-fixed"],
+    ["edit_notice", "12월 25일(목)", "12월 25일(금)"],
+    ["check"],
+    ["expect", "차단 → 출고 가능"],
+    ["shoot", "3-wording-fixed"]
+  ]
+}

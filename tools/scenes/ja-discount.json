@@ -1,0 +1,16 @@
+{
+  "about": "시연 장면: 일본어 할인 공지. 공지와 설정의 할인율이 달라 차단되고, 설정을 고치면 출고 가능이 된다",
+  "mode": "recorded",
+  "steps": [
+    ["expect", "저장된 응답"],
+    ["pick", "dev-sale-popeye"],
+    ["check"],
+    ["expect", "차단 · 치명적 1"],
+    ["expect", "공지는 30%"],
+    ["shoot", "1-blocked"],
+    ["set_discount", "わんわんポップアイ", 30],
+    ["check"],
+    ["expect", "차단 → 출고 가능"],
+    ["shoot", "2-releasable"]
+  ]
+}

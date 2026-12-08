@@ -20,3 +20,7 @@ GitHub Issues를 `gh`로 다룬다. 방법은 `docs/agents/issue-tracker.md`에 
 ## 도메인 문서
 
 `GLOSSARY.md`와 `docs/adr/`이다. 읽는 방법은 `docs/agents/domain.md`에 있다.
+
+## 화면 검증
+
+화면이나 CLI를 고친 뒤 실제로 되는지는 `.claude/skills/verify-precheck/SKILL.md`대로 앱을 띄우고 장면을 돌려 증거를 남긴다.

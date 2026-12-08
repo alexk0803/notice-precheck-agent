@@ -3,10 +3,12 @@
 앱은 먼저 따로 띄운다. 이 도구는 앱을 띄우거나 끄지 않는다.
 
     LLM_MODE=recorded streamlit run app/streamlit_app.py --server.headless true --server.port 8600
-    pip install websockets
+    pip install -r requirements.txt
     python tools/shoot_flow.py http://localhost:8600 shots/ [--scene ko-winter-sale] [--chrome 경로]
 
-장면마다 새로 접속해서 처음 화면부터 따라간다. 장면은 아래 SCENES 표에 있다.
+장면은 tools/scenes/<이름>.json이다. 장면마다 새로 접속해서 처음 화면부터 따라간다.
+--scene이 없으면 저장된 응답(recorded)으로 띄운 앱에서 도는 장면을 모두 돌린다.
+캡처마다 같은 이름의 .txt에 그때 화면의 글자와 입력 칸 값을 남긴다.
 """
 
 import argparse
@@ -25,37 +27,9 @@ from pathlib import Path
 import websockets
 
 WIDTH, HEIGHT = 1280, 1200
-DEBUG_PORT = 9333
 # 한 단계가 끝나기를 기다리는 시간(초)
 STEP_TIMEOUT = 30
-
-# 장면 하나는 (이름, 단계 목록)이다. 단계는 (동작, 인자...)이고 동작은 STEPS에 있다
-SCENES = {
-    "ja-discount": [
-        ("pick", "dev-sale-popeye"),
-        ("check",),
-        ("shoot", "1-blocked"),
-        ("set_discount", "わんわんポップアイ", 30),
-        ("check",),
-        ("shoot", "2-releasable"),
-    ],
-    "ja-weekday": [
-        ("pick", "dev-weekday-model-boshu"),
-        ("check",),
-        ("shoot", "1-blocked"),
-    ],
-    "ko-winter-sale": [
-        ("pick", "dev-ko-winter-sale"),
-        ("check",),
-        ("shoot", "1-blocked"),
-        ("set_discount", "반짝반짝 눈꽃 장갑", 30),
-        ("check",),
-        ("shoot", "2-setting-fixed"),
-        ("edit_notice", "12월 25일(목)", "12월 25일(금)"),
-        ("check",),
-        ("shoot", "3-wording-fixed"),
-    ],
-}
+SCENE_DIR = Path(__file__).resolve().parent / "scenes"
 
 # 화면 요소를 찾는 자바스크립트
 # 고른 샘플의 이름은 innerText가 아니라 입력 칸의 value에 있다
@@ -69,6 +43,15 @@ REPORT_VERDICT = (
 )
 # 앱이 스크립트를 다시 도는 동안에만 상태 표시가 나온다
 APP_IDLE = "!document.querySelector('[data-testid=stStatusWidget]')"
+# 화면의 글자와, innerText에 잡히지 않는 입력 칸 값(고른 샘플, 문구, 할인율)
+PAGE_TEXT = (
+    "(() => { const main = document.querySelector('[data-testid=stMain]') || document.body;"
+    " const fields = [...main.querySelectorAll('[data-testid=stSelectbox],"
+    " [data-testid=stTextArea], [data-testid=stNumberInput]')].map(w => {"
+    " const f = w.querySelector('input, textarea');"
+    " return (w.querySelector('label')?.innerText.trim() || '') + ': ' + (f ? f.value : ''); });"
+    " return main.innerText + '\\n\\n--- 입력 칸 ---\\n' + fields.join('\\n'); })()"
+)
 
 
 def find_chrome(given: str | None) -> str:
@@ -229,12 +212,51 @@ async def edit_notice(cdp: Cdp, old: str, new: str):
     await cdp.wait_for(f"{area}.value.includes({json.dumps(new)})", "공지 고침")
 
 
+async def click_text(cdp: Cdp, text: str):
+    """글자에 text가 든 버튼이나 접힌 칸("일치 2건")을 누른다. 접힌 칸 글자 앞에는 아이콘 이름이 붙는다."""
+    target = (
+        "[...document.querySelectorAll('button, summary')]"
+        f".find(e => e.innerText.includes({json.dumps(text)}))"
+    )
+    await cdp.click(target)
+    await cdp.wait_for("true", f"'{text}' 누름")
+
+
+async def expect(cdp: Cdp, text: str):
+    """화면의 글자나 입력 칸 값에 text가 나올 때까지 기다린다. 안 나오면 장면이 실패한다."""
+    await cdp.wait_for(f"{PAGE_TEXT}.includes({json.dumps(text)})", f"화면에 '{text}'")
+    print(f"  확인: {text}")
+
+
 STEPS = {
     "pick": pick,
     "check": check,
     "set_discount": set_discount,
     "edit_notice": edit_notice,
+    "click_text": click_text,
+    "expect": expect,
 }
+
+
+def scene_path(name: str) -> Path:
+    """장면 이름(tools/scenes/의 파일)이나 .json 파일 경로."""
+    path = Path(name)
+    return path if path.suffix == ".json" else SCENE_DIR / f"{name}.json"
+
+
+def load_scene(name: str) -> dict:
+    """장면 파일을 읽고, 모르는 동작이 없는지 본다."""
+    scene = json.loads(scene_path(name).read_text(encoding="utf-8"))
+    for action, *_ in scene["steps"]:
+        if action != "shoot" and action not in STEPS:
+            raise ValueError(f"{name}: 모르는 동작 {action}")
+    return scene
+
+
+def recorded_scenes() -> list[str]:
+    """--scene이 없을 때 돌릴 장면. 저장된 응답으로 띄운 앱에서 도는 것만 고른다."""
+    names = sorted(p.stem for p in SCENE_DIR.glob("*.json"))
+    return [n for n in names if load_scene(n)["mode"] == "recorded"]
 
 
 async def shoot(cdp: Cdp, path: Path):
@@ -245,29 +267,31 @@ async def shoot(cdp: Cdp, path: Path):
     await asyncio.sleep(0.5)
     shot = await cdp.send("Page.captureScreenshot", format="png")
     path.write_bytes(base64.b64decode(shot["data"]))
+    path.with_suffix(".txt").write_text(await cdp.js(PAGE_TEXT), encoding="utf-8")
     print(f"  저장: {path}")
 
 
 async def run_scene(cdp: Cdp, app_url: str, name: str, out_dir: Path):
-    print(name)
+    stem = Path(name).stem
+    print(stem)
     await cdp.send("Page.navigate", url=app_url)
     await cdp.wait_for(f"{SELECTBOX} && {CHECK_BUTTON}", "첫 화면")
     try:
-        for action, *args in SCENES[name]:
+        for action, *args in load_scene(name)["steps"]:
             if action == "shoot":
-                await shoot(cdp, out_dir / f"{name}-{args[0]}.png")
+                await shoot(cdp, out_dir / f"{stem}-{args[0]}.png")
             else:
                 await STEPS[action](cdp, *args)
     except (LookupError, TimeoutError):
         # 어디서 멈췄는지 보도록 그때 화면을 남긴다
-        await shoot(cdp, out_dir / f"{name}-error.png")
+        await shoot(cdp, out_dir / f"{stem}-error.png")
         raise
 
 
-def page_socket_url() -> str:
+def page_socket_url(debug_port: int) -> str:
     for _ in range(50):
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{DEBUG_PORT}/json") as reply:
+            with urllib.request.urlopen(f"http://127.0.0.1:{debug_port}/json") as reply:
                 targets = json.load(reply)
             return next(t for t in targets if t["type"] == "page")[
                 "webSocketDebuggerUrl"
@@ -277,7 +301,11 @@ def page_socket_url() -> str:
     raise RuntimeError("Chrome 개발자 도구에 연결하지 못했다")
 
 
-async def shoot_scenes(socket_url: str, app_url: str, scenes: list, out_dir: Path):
+async def shoot_scenes(
+    socket_url: str, app_url: str, scenes: list, out_dir: Path
+) -> list[str]:
+    """장면을 모두 돌리고, 실패한 장면마다 "이름: 이유"를 돌려준다."""
+    failures = []
     async with websockets.connect(socket_url, max_size=None) as ws:
         cdp = Cdp(ws)
         reader = asyncio.create_task(cdp.reader())
@@ -290,9 +318,14 @@ async def shoot_scenes(socket_url: str, app_url: str, scenes: list, out_dir: Pat
         )
         try:
             for name in scenes:
-                await run_scene(cdp, app_url, name, out_dir)
+                try:
+                    await run_scene(cdp, app_url, name, out_dir)
+                except (LookupError, TimeoutError) as error:
+                    print(f"  실패: {error}")
+                    failures.append(f"{Path(name).stem}: {error}")
         finally:
             reader.cancel()
+    return failures
 
 
 def main(argv=None):
@@ -302,19 +335,27 @@ def main(argv=None):
     parser.add_argument(
         "--scene",
         action="append",
-        choices=list(SCENES),
-        help="찍을 장면. 여러 번 줄 수 있고, 없으면 모두 찍는다",
+        help="돌릴 장면 이름(tools/scenes/) 또는 장면 파일(.json). 여러 번 줄 수 있다",
     )
     parser.add_argument("--chrome", help="Chrome 실행 파일 경로")
+    parser.add_argument(
+        "--debug-port",
+        type=int,
+        default=9333,
+        help="Chrome 개발자 도구 포트. 동시에 둘을 돌리면 서로 다르게 준다",
+    )
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
+    scenes = args.scene or recorded_scenes()
+    for name in scenes:
+        load_scene(name)
     args.out_dir.mkdir(parents=True, exist_ok=True)
     profile = tempfile.mkdtemp(prefix="shoot-flow-")
     browser = subprocess.Popen(
         [
             find_chrome(args.chrome),
             "--headless=new",
-            f"--remote-debugging-port={DEBUG_PORT}",
+            f"--remote-debugging-port={args.debug_port}",
             f"--user-data-dir={profile}",
             f"--window-size={WIDTH},{HEIGHT}",
             "--no-first-run",
@@ -323,13 +364,17 @@ def main(argv=None):
         ]
     )
     try:
-        scenes = args.scene or list(SCENES)
-        asyncio.run(shoot_scenes(page_socket_url(), args.url, scenes, args.out_dir))
+        socket_url = page_socket_url(args.debug_port)
+        failures = asyncio.run(shoot_scenes(socket_url, args.url, scenes, args.out_dir))
     finally:
         browser.terminate()
         browser.wait(timeout=10)
         shutil.rmtree(profile, ignore_errors=True)
+    print(f"장면 {len(scenes)}개 중 실패 {len(failures)}개")
+    for line in failures:
+        print(f"  {line}")
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

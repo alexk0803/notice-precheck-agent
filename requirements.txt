@@ -2,3 +2,5 @@
 jsonschema==4.26.0
 # 접수 화면과 리포트 화면
 streamlit==1.68.0
+# 화면 흐름 캡처와 검증(tools/shoot_flow.py)
+websockets==17.4

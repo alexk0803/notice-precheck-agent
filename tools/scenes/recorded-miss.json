@@ -1,0 +1,13 @@
+{
+  "about": "저장된 응답이 없는 글을 검수하면 실제 호출로 넘어가지 않고 할인율이 확인 불가가 되어 차단된다",
+  "mode": "recorded",
+  "steps": [
+    ["expect", "저장된 응답"],
+    ["pick", "dev-sale-popeye"],
+    ["edit_notice", "30%OFF", "35%OFF"],
+    ["check"],
+    ["expect", "차단 · 치명적 0 · 경고 0 · 확인 불가 1"],
+    ["expect", "저장된 응답이 없음"],
+    ["shoot", "1-unverifiable"]
+  ]
+}
