@@ -86,6 +86,81 @@ CASES = [
         [("notice[日付].start_weekday", None, "unverifiable")],
         id="달력에 없는 날짜",
     ),
+    pytest.param(
+        "【開催期間】\n4/27(日)15:00～5/6(水)23:59",
+        PERIOD_2025,
+        [
+            ("notice[開催期間].start_weekday", "2025-04-27", "match"),
+            ("notice[開催期間].end_weekday", "2025-05-06", "critical"),
+        ],
+        id="괄호 머리말 다음 줄",
+    ),
+    pytest.param(
+        "【開催期間】4/27(日)15:00～5/6(火)23:59",
+        PERIOD_2025,
+        [
+            ("notice[開催期間].start_weekday", "2025-04-27", "match"),
+            ("notice[開催期間].end_weekday", "2025-05-06", "match"),
+        ],
+        id="괄호 머리말과 같은 줄",
+    ),
+    pytest.param(
+        "■開催期間\n\n4/27(日)～5/6(火)",
+        PERIOD_2025,
+        [
+            ("notice[開催期間].start_weekday", "2025-04-27", "match"),
+            ("notice[開催期間].end_weekday", "2025-05-06", "match"),
+        ],
+        id="기호 머리말, 빈 줄을 건너도 같은 단락",
+    ),
+    pytest.param(
+        "開催期間：\n4/27(日)～5/6(火)",
+        PERIOD_2025,
+        [
+            ("notice[開催期間].start_weekday", "2025-04-27", "match"),
+            ("notice[開催期間].end_weekday", "2025-05-06", "match"),
+        ],
+        id="콜론으로 끝나는 줄",
+    ),
+    pytest.param(
+        "【開催期間（応募フォーム受付期間）】\n4/27(日) お昼12:00~5/6(火) 23:59",
+        PERIOD_2025,
+        [
+            (
+                "notice[開催期間（応募フォーム受付期間）].start_weekday",
+                "2025-04-27",
+                "match",
+            ),
+            (
+                "notice[開催期間（応募フォーム受付期間）].end_weekday",
+                "2025-05-06",
+                "match",
+            ),
+        ],
+        id="괄호 안의 괄호는 이름째로, 시각 앞의 말은 건너뜀",
+    ),
+    pytest.param(
+        "【開催期間】\n4/27(日)～5/6(火)\n【結果発表】\n5/20(火)",
+        PERIOD_2025,
+        [
+            ("notice[開催期間].start_weekday", "2025-04-27", "match"),
+            ("notice[開催期間].end_weekday", "2025-05-06", "match"),
+            ("notice[結果発表].start_weekday", "2025-05-20", "match"),
+        ],
+        id="머리말이 바뀌면 이름도 바뀜",
+    ),
+    pytest.param(
+        "【お知らせ】開催期間：4/27(日)",
+        PERIOD_2025,
+        [("notice[開催期間].start_weekday", "2025-04-27", "match")],
+        id="같은 줄에서는 날짜에 가까운 이름",
+    ),
+    pytest.param(
+        "●期間中、毎日ログインでプレゼント！\n4/27(日)",
+        PERIOD_2025,
+        [("notice[日付].start_weekday", "2025-04-27", "match")],
+        id="문장인 목록 줄은 머리말이 아님",
+    ),
 ]
 
 
@@ -191,6 +266,24 @@ KO_CASES = [
         None,
         [("notice[마감].start_weekday", "목", "2026-01-01", "match")],
         id="쉼표 뒤부터 이름",
+    ),
+    pytest.param(
+        "【응모 기간】\n12월 18일(금) ~ 12월 24일(목)",
+        KO_PERIOD,
+        [
+            ("notice[응모 기간].start_weekday", "금", "2026-12-18", "match"),
+            ("notice[응모 기간].end_weekday", "목", "2026-12-24", "match"),
+        ],
+        id="괄호 머리말 다음 줄",
+    ),
+    pytest.param(
+        "■ 응모 기간\n12.18(금) 오후 3:00 ~ 12.24(목) 23:59",
+        KO_PERIOD,
+        [
+            ("notice[응모 기간].start_weekday", "금", "2026-12-18", "match"),
+            ("notice[응모 기간].end_weekday", "목", "2026-12-24", "match"),
+        ],
+        id="기호 머리말, 시각 앞의 말은 건너뜀",
     ),
 ]
 
