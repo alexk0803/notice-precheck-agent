@@ -16,6 +16,17 @@ KO_WEEKDAYS = "월화수목금토일"
 STOPS = r":：【】\[\]「」『』()（）、。※■□◆◇●○★☆"
 # 한국어는 문장 부호와 목록 기호(- ·)도 이름을 끊는다
 KO_STOPS = STOPS + r",.!?~\-·•"
+# 머리말을 감싸는 괄호. 【開催期間】처럼 쓴다
+BRACKETS = r"【〔［\[《≪〈＜"
+CLOSERS = r"】〕］\]》≫〉＞"
+# 날짜와 같은 줄에서 날짜 앞에 있는 괄호 머리말
+BRACKET_LABEL = re.compile(rf"[{BRACKETS}]\s*([^{CLOSERS}]+?)\s*[{CLOSERS}]")
+# 날짜가 없는 줄 전체가 머리말이면 그 아래 날짜의 이름이다. ■開催期間, 【開催期間】, 開催期間：
+# 기호 뒤가 문장(쉼표, 마침표, 느낌표)이면 목록 한 줄이라 머리말로 보지 않는다
+HEADING = re.compile(
+    rf"\s*(?:[{BRACKETS}]\s*(?P<bracket>[^{CLOSERS}]+?)\s*[{CLOSERS}]"
+    r"|[■□◆◇●○★☆▼▽◎]\s*(?P<bullet>[^:：、。,.!?！？]{1,20}?))\s*[:：]?\s*"
+)
 
 
 @dataclass(frozen=True)
@@ -38,8 +49,8 @@ NOTATIONS = {
             r"(?P<day>\d{1,2})\s*日?\s*[(（](?P<weekday>[月火水木金土日])(?:曜日?)?"
             r"(?:[・･][^)）]*)?[)）]"
         ),
-        # 숫자로 시작하는 것(15:00의 15)은 이름이 아니다
-        label=re.compile(rf"([^\s\d{STOPS}][^\s{STOPS}]*)\s*[:：]"),
+        # 숫자로 시작하거나 끝나는 것(15:00의 15, お昼12:00의 お昼12)은 이름이 아니다
+        label=re.compile(rf"([^\s\d{STOPS}](?:[^\s{STOPS}]*[^\s\d{STOPS}])?)\s*[:：]"),
         default_label="日付",
     ),
     # 12월 18일(금), 2026년 12월 18일(금요일), 2026.12.18(금), 12.18(금), 12/18(금).
@@ -51,29 +62,46 @@ NOTATIONS = {
             r"(?P<day>\d{1,2})\s*일?\s*[(（](?P<weekday>[월화수목금토일])(?:요일)?[)）]"
         ),
         label=re.compile(
-            rf"([^\s\d{KO_STOPS}](?:[^{KO_STOPS}]*[^\s{KO_STOPS}])?)\s*[:：]"
+            rf"([^\s\d{KO_STOPS}](?:[^{KO_STOPS}]*[^\s\d{KO_STOPS}])?)\s*[:：]"
         ),
         default_label="날짜",
     ),
 }
-# 두 날짜 사이가 이것뿐이면 기간이다. 앞 날짜의 시각(15:00)은 건너뛴다
-RANGE_GAP = re.compile(r"\s*(?:\d{1,2}[:：]\d{2})?\s*[～~〜\-－]\s*")
+# 두 날짜 사이가 이것뿐이면 기간이다. 앞 날짜의 시각(15:00, お昼12:00, 15時, 오후 3시)은 건너뛴다
+RANGE_GAP = re.compile(
+    r"\s*(?:[^\d\s～~〜\-－]{0,3}\s*\d{1,2}(?:[:：]\d{2}|時(?:\d{1,2}分)?|시(?:\s*\d{1,2}분)?))?"
+    r"\s*[～~〜\-－]\s*"
+)
 
 
 def check_weekday(bundle: dict, llm: LlmClient) -> list[Finding]:
     period = bundle["event_settings"].get("period")
     notation = NOTATIONS[original_lang(bundle)]
-    return [
-        finding
-        for doc in DOCS
-        if doc in bundle["wording"]
-        for line in original_text(bundle, doc).splitlines()
-        for finding in check_line(notation, doc, line, period)
-    ]
+    findings = []
+    for doc in DOCS:
+        if doc not in bundle["wording"]:
+            continue
+        # 날짜 없는 머리말 줄은 다음 머리말까지 그 아래 날짜의 이름이 된다
+        heading = None
+        for line in original_text(bundle, doc).splitlines():
+            if notation.date.search(line):
+                findings += check_line(notation, doc, line, period, heading)
+            else:
+                heading = heading_of(notation, line) or heading
+    return findings
+
+
+def heading_of(notation: Notation, line: str) -> str | None:
+    """날짜 없는 줄이 머리말이면 그 이름."""
+    if match := HEADING.fullmatch(line):
+        return match["bracket"] or match["bullet"]
+    if line.rstrip().endswith((":", "：")) and (labels := notation.label.findall(line)):
+        return labels[-1]
+    return None
 
 
 def check_line(
-    notation: Notation, doc: str, line: str, period: dict | None
+    notation: Notation, doc: str, line: str, period: dict | None, heading: str | None
 ) -> list[Finding]:
     findings = []
     previous, label = None, notation.default_label
@@ -82,12 +110,22 @@ def check_line(
             line[previous.end() : match.start()]
         )
         if not is_end:
-            labels = notation.label.findall(line[: match.start()])
-            label = labels[-1] if labels else notation.default_label
+            label = (
+                line_label(notation, line[: match.start()])
+                or heading
+                or notation.default_label
+            )
         role = "end" if is_end else "start"
         findings.append(compare_date(notation, doc, label, role, match, period))
         previous = match
     return findings
+
+
+def line_label(notation: Notation, before: str) -> str | None:
+    """날짜 앞의 이름. 콜론 이름(開催期間：)과 괄호 머리말(【開催期間】) 중 날짜에 가까운 것이다."""
+    found = [(m.end(), m[1]) for m in notation.label.finditer(before)]
+    found += [(m.end(), m[1]) for m in BRACKET_LABEL.finditer(before)]
+    return max(found)[1] if found else None
 
 
 def compare_date(notation, doc, label, role, match, period) -> Finding:
