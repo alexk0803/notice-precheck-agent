@@ -1,2 +1,4 @@
 # 묶음 형식(goldset/bundle.schema.json)을 확인한다
 jsonschema==4.26.0
+# 접수 화면과 리포트 화면
+streamlit==1.68.0

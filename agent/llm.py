@@ -1,0 +1,225 @@
+"""LLM 호출. 환경 변수 LLM_MODE로 방식을 고른다.
+
+- live: Groq API를 실제로 부른다. record=True면 응답을 묶음 폴더의 responses/에 저장한다.
+- recorded: 저장된 응답을 재생한다.
+- fake: 환경 변수 LLM_FAKE(error, timeout, broken_json)가 고른 실패를 일부러 낸다.
+
+어느 방식이든 실패는 LlmError로 올린다. 검사는 이것을 확인 불가로 바꾼다.
+"""
+
+import hashlib
+import json
+import os
+import random
+import re
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+# 모델 이름은 여기 한 곳에만 둔다
+MODEL = "openai/gpt-oss-120b"
+API_URL = "https://api.groq.com/openai/v1/chat/completions"
+MODES = ("live", "recorded", "fake")
+FAKE_FAILURES = ("error", "timeout", "broken_json")
+
+# 호출 한 건에 쓰는 시간 상한(초). 묶음 하나를 1분 안에 끝내야 한다(NFR-04)
+CALL_BUDGET_SECONDS = 50
+# 일시적인 서버 오류는 짧게 기다리고 다시 보낸다
+RETRY_STATUSES = (500, 502, 503, 504)
+BACKOFF_SECONDS = (1, 2, 4, 8)
+# 한도 초과(429)는 retry-after만큼 기다린다. 12/8 실측: Groq 무료의 분당 8,000토큰은 쓴 만큼 몇 초 만에
+# 다시 채워진다. 하루 한도에 걸리면 retry-after가 시간 상한보다 길어서 바로 확인 불가가 된다
+# 12/8 실측: 성공 응답은 1초 안팎이다. 다시 보낼 때 남은 시간이 이보다 적으면 보내지 않는다
+MIN_ATTEMPT_SECONDS = 5
+USER_AGENT = "notice-precheck-agent"
+
+
+class LlmError(Exception):
+    """호출이 실패했거나 응답을 쓸 수 없다."""
+
+
+class RecordingNotFound(LlmError):
+    """recorded 방식에서 이 호출의 저장된 응답이 없다."""
+
+
+def recording_key(model: str, instruction: str, text: str) -> str:
+    """저장된 응답의 파일 이름. (모델, 지시문, 문구) 중 하나라도 바뀌면 달라진다."""
+    joined = f"{model}\n{instruction}\n{text}"
+    return hashlib.sha256(joined.encode()).hexdigest()[:16]
+
+
+@dataclass
+class LlmClient:
+    """check_bundle에 넘기는 호출 객체. calls와 total_tokens는 지금까지의 누계다."""
+
+    mode: str
+    responses_dir: Path | None = None
+    record: bool = False
+    model: str = MODEL
+    calls: int = 0
+    total_tokens: int = 0
+
+    def extract(self, instruction: str, text: str) -> dict:
+        """지시문과 문구를 보내고 JSON 객체 응답을 돌려준다."""
+        self.calls += 1
+        if self.mode == "recorded":
+            response, tokens = self._replay(instruction, text)
+        else:
+            try:
+                reply, tokens = (
+                    groq_reply(self.model, instruction, text)
+                    if self.mode == "live"
+                    else fake_reply()
+                )
+            except TimeoutError as error:
+                raise LlmError("모델 응답 시간 초과") from error
+            except OSError as error:
+                raise LlmError(f"모델 연결 실패: {error}") from error
+            except ValueError as error:
+                raise LlmError("모델 응답을 읽을 수 없음") from error
+            response = parse_reply(reply)
+            if self.record:
+                self._save(instruction, text, response, tokens)
+        self.total_tokens += tokens
+        return response
+
+    def _path(self, instruction: str, text: str) -> Path:
+        key = recording_key(self.model, instruction, text)
+        return Path(self.responses_dir) / f"{key}.json"
+
+    def _replay(self, instruction: str, text: str) -> tuple[dict, int]:
+        if self.responses_dir is None:
+            raise RecordingNotFound("저장된 응답 폴더가 정해지지 않음")
+        path = self._path(instruction, text)
+        if not path.exists():
+            raise RecordingNotFound(f"저장된 응답이 없음 ({path.name})")
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        return saved["response"], saved["total_tokens"]
+
+    def _save(self, instruction: str, text: str, response: dict, tokens: int):
+        path = self._path(instruction, text)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        saved = {
+            "model": self.model,
+            "instruction_sha256": hashlib.sha256(instruction.encode()).hexdigest(),
+            "text": text,
+            "response": response,
+            "total_tokens": tokens,
+        }
+        path.write_text(
+            json.dumps(saved, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+
+
+def make_llm(responses_dir, record: bool = False) -> LlmClient:
+    """환경 변수 LLM_MODE(없으면 recorded)로 호출 객체를 만든다. responses_dir은 묶음 폴더의 responses/다."""
+    mode = os.environ.get("LLM_MODE", "recorded")
+    if mode not in MODES:
+        raise ValueError(f"LLM_MODE는 {', '.join(MODES)} 중 하나다 (지금: {mode})")
+    if mode == "fake" and os.environ.get("LLM_FAKE", "error") not in FAKE_FAILURES:
+        raise ValueError(f"LLM_FAKE는 {', '.join(FAKE_FAILURES)} 중 하나다")
+    if record and mode != "live":
+        raise ValueError("응답 저장은 LLM_MODE=live에서만 한다")
+    return LlmClient(mode, Path(responses_dir), record)
+
+
+def parse_reply(reply: str) -> dict:
+    """모델의 답 문자열을 JSON 객체로 읽는다."""
+    reply = re.sub(r"^```(?:json)?\s*|\s*```$", "", reply.strip())
+    try:
+        data = json.loads(reply)
+    except ValueError as error:
+        raise LlmError("모델 응답이 JSON이 아님") from error
+    if not isinstance(data, dict):
+        raise LlmError("모델 응답이 JSON 객체가 아님")
+    return data
+
+
+def fake_reply() -> tuple[str, int]:
+    """LLM_FAKE가 고른 실패를 낸다. 기본은 error다."""
+    failure = os.environ.get("LLM_FAKE", "error")
+    if failure == "timeout":
+        raise TimeoutError("가짜 시간 초과")
+    if failure == "broken_json":
+        return '{"claims": [', 0
+    raise LlmError("모델 호출 실패 (가짜 HTTP 503)")
+
+
+def post_json(url, headers, body, timeout):
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode(),
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": USER_AGENT,
+            **headers,
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return (
+                response.status,
+                response.headers,
+                json.loads(response.read().decode()),
+            )
+    except urllib.error.HTTPError as error:
+        return error.code, error.headers, None
+
+
+def retry_wait(status, headers, attempts):
+    """다시 보내기 전에 기다릴 초. 다시 보내지 않을 오류면 None."""
+    if attempts > len(BACKOFF_SECONDS):
+        return None
+    if status == 429:
+        try:
+            return float(headers.get("retry-after"))
+        except (TypeError, ValueError):
+            return None
+    if status in RETRY_STATUSES:
+        return BACKOFF_SECONDS[attempts - 1] * random.uniform(0.8, 1.2)
+    return None
+
+
+def groq_reply(model: str, instruction: str, text: str) -> tuple[str, int]:
+    """Groq에 한 번 묻고 (답 문자열, 쓴 토큰 수)를 돌려준다. 재시도와 시간 상한을 지킨다."""
+    key = os.environ.get("GROQ_API_KEY")
+    if not key:
+        raise LlmError("GROQ_API_KEY가 없음")
+    body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": instruction},
+            {"role": "user", "content": text},
+        ],
+        "temperature": 0,
+        "reasoning_effort": "low",
+        "response_format": {"type": "json_object"},
+    }
+    deadline = time.monotonic() + CALL_BUDGET_SECONDS
+    attempts = 0
+    while True:
+        attempts += 1
+        remaining = max(deadline - time.monotonic(), 1)
+        status, headers, data = post_json(
+            API_URL, {"Authorization": f"Bearer {key}"}, body, remaining
+        )
+        if status == 200:
+            break
+        wait = retry_wait(status, headers, attempts)
+        if wait is None:
+            raise LlmError(f"모델 호출 실패 (HTTP {status}, {attempts}회 시도)")
+        if deadline - (time.monotonic() + wait) < MIN_ATTEMPT_SECONDS:
+            raise LlmError(
+                f"시간 상한 안에 다시 보낼 수 없음 (마지막 HTTP {status}, {attempts}회 시도)"
+            )
+        time.sleep(wait)
+    choices = data.get("choices") or []
+    message = (choices[0].get("message") or {}) if choices else {}
+    reply = message.get("content") or ""
+    tokens = (data.get("usage") or {}).get("total_tokens") or 0
+    return reply, tokens
