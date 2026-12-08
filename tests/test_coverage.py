@@ -1,0 +1,87 @@
+"""검사별 대조 범위. 평가 스크립트가 이것으로 "검사 없음"을 가른다(구현 계획서 3.2)."""
+
+from pathlib import Path
+
+import pytest
+from stub_llm import StubLlm, bundle
+
+from agent import LlmClient, LlmError, check_bundle, load_bundle
+from agent.check import covering
+
+DEV = Path(__file__).resolve().parent.parent / "goldset" / "dev"
+DEV_BUNDLES = sorted(p for p in DEV.glob("*.json") if not p.stem.endswith(".expected"))
+
+
+def reports():
+    """개발용 묶음을 저장된 응답으로, 할인 공지 하나를 호출 실패로 돌린 리포트."""
+    llm = LlmClient("recorded", DEV / "responses")
+    for path in DEV_BUNDLES:
+        yield check_bundle(load_bundle(path), llm)
+    failing = StubLlm(LlmError("가짜 실패"))
+    yield check_bundle(bundle("30%OFF", sales=[("セール", "アイテム", 30)]), failing)
+
+
+def test_every_finding_is_within_its_check_coverage():
+    """에이전트가 낸 판정 항목은 모두 자기 검사의 대조 범위 안에 있다."""
+    outside = [
+        (report.bundle_id, f.check, [s.ref for s in f.sides])
+        for report in reports()
+        for f in report.findings
+        if f.check not in covering(*(s.ref for s in f.sides))
+    ]
+    assert outside == []
+
+
+@pytest.mark.parametrize(
+    ("refs", "checks"),
+    [
+        pytest.param(
+            (
+                "notice[わんわんポップアイ/あなただけのセール].discount_pct",
+                "event_settings[わんわんポップアイ/あなただけのセール].discount_pct",
+            ),
+            {"discount"},
+            id="할인율 쌍",
+        ),
+        pytest.param(
+            ("notice[開催期間].end_weekday", "notice[開催期間].end_date"),
+            {"weekday"},
+            id="요일 쌍",
+        ),
+        pytest.param(
+            ("notice[開催期間].start_weekday", "entry_form[開催期間].start_date"),
+            set(),
+            id="문서가 다른 요일과 날짜",
+        ),
+        pytest.param(
+            ("notice[開催期間].start_weekday", "notice[開催期間].end_date"),
+            set(),
+            id="시작 요일과 끝 날짜",
+        ),
+        pytest.param(
+            ("notice[テストアイテム].recipe_no", "item_info[テストアイテム].recipe_no"),
+            set(),
+            id="아직 검사가 없는 항목",
+        ),
+        pytest.param(
+            (
+                "event_settings[テストアイテム].price",
+                "item_info[テストアイテム].list_price",
+            ),
+            set(),
+            id="문구가 끼지 않은 쌍",
+        ),
+        pytest.param(
+            ("event_settings[テストアイテム/テストセール].discount_pct",),
+            {"discount"},
+            id="확인 불가의 빠진 곳 하나",
+        ),
+        pytest.param(
+            ("item_info[テストアイテム].rarity",),
+            set(),
+            id="검사가 없는 빠진 곳 하나",
+        ),
+    ],
+)
+def test_covering(refs, checks):
+    assert covering(*refs) == checks

@@ -7,16 +7,29 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
 
-from agent.discount import check_discount
+from agent import discount, weekday
 from agent.llm import LlmClient
 from agent.report import LlmUsage, Report, verdict_of
-from agent.weekday import check_weekday
 
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "goldset" / "bundle.schema.json"
 VALIDATOR = Draft202012Validator(json.loads(SCHEMA_PATH.read_text(encoding="utf-8")))
 
-# 검사 목록. 검사는 (묶음, LLM) -> 판정 목록인 함수이고, 새 검사는 여기에 더한다
-CHECKS = (check_discount, check_weekday)
+# 검사 목록. 검사는 (묶음, LLM) -> 판정 목록인 함수이고, 새 검사는 여기와 COVERAGE에 더한다
+CHECKS = (discount.check_discount, weekday.check_weekday)
+
+# 검사마다 대조하는 쌍의 모양. 모양은 ref에서 대상을 뺀 {(문서, 항목), (문서, 항목)}이다.
+# 평가 스크립트는 기준 답안의 쌍을 맡은 검사가 없으면 "검사 없음"으로 센다(구현 계획서 3.2).
+# 판정 항목이 자기 검사의 모양 밖이면 tests/test_coverage.py가 잡는다
+COVERAGE: dict[str, frozenset[frozenset[tuple[str, str]]]] = {
+    discount.CHECK: frozenset(
+        {frozenset({("notice", "discount_pct"), ("event_settings", "discount_pct")})}
+    ),
+    weekday.CHECK: frozenset(
+        frozenset({(doc, f"{role}_weekday"), (doc, f"{role}_date")})
+        for doc in weekday.DOCS
+        for role in ("start", "end")
+    ),
+}
 
 
 class InvalidBundle(ValueError):
@@ -34,6 +47,19 @@ def load_bundle(path) -> dict:
         where = "/".join(str(p) for p in error.absolute_path) or "(맨 위)"
         raise InvalidBundle(f"묶음 형식에 맞지 않음: {where}: {error.message}")
     return bundle
+
+
+def covering(*refs: str) -> set[str]:
+    """이 ref들을 대조하는 검사의 이름. 비어 있으면 검사 없음이다.
+
+    ref 둘은 한 쌍으로 본다. ref 하나(확인 불가 묶음의 빠진 곳)면 그 ref를 한쪽으로 쓰는 검사다.
+    """
+    want = {(ref.split("[", 1)[0], ref.rsplit(".", 1)[1]) for ref in refs}
+
+    def fits(shape):
+        return want == shape if len(refs) == 2 else want <= shape
+
+    return {check for check, shapes in COVERAGE.items() if any(map(fits, shapes))}
 
 
 def check_bundle(bundle: dict, llm: LlmClient) -> Report:
