@@ -7,14 +7,22 @@ from agent.report import Finding, Side, mismatch_status
 CHECK = "price"
 
 
+def item_path(position: int | None, field: str) -> str | None:
+    """아이템 정보 안의 경로(item_info[0].list_price). 아이템 정보에 없는 아이템이면 None이다."""
+    return None if position is None else f"item_info[{position}].{field}"
+
+
 def check_price(bundle: dict, llm: LlmClient) -> list[Finding]:
     settings = bundle["event_settings"]
-    info = {item["item_id"]: item for item in bundle.get("item_info", [])}
+    # 아이템 id → (아이템 정보 안의 위치, 아이템). 위치는 카드에 원본 자리로 적는다
+    info = {
+        item["item_id"]: (i, item) for i, item in enumerate(bundle.get("item_info", []))
+    }
     # 세일에 걸린 아이템의 판매가는 정가와 달라야 맞다. 할인가를 계산해 맞춰 보는 일은 뒤로 미룬다
     on_sale = {squash(sale["target"]) for sale in settings.get("sales", [])}
     findings = []
     for index, row in enumerate(settings.get("prices", [])):
-        item = info.get(row["item_id"], {})
+        position, item = info.get(row["item_id"], (None, {}))
         # 아이템 정보에 없는 아이템은 이름을 몰라 item_id를 대상 자리에 쓴다
         name = item.get("name", row["item_id"])
         if squash(name) in on_sale:
@@ -26,7 +34,11 @@ def check_price(bundle: dict, llm: LlmClient) -> list[Finding]:
                 price,
                 f"event_settings.prices[{index}].price",
             ),
-            Side(f"item_info[{name}].list_price", list_price, None),
+            Side(
+                f"item_info[{name}].list_price",
+                list_price,
+                item_path(position, "list_price"),
+            ),
         )
         if not item:
             status = "unverifiable"

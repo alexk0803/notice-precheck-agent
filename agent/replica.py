@@ -1,16 +1,19 @@
 """레플리카 검사. 설정이 레플리카를 허용한 아이템이 아이템 정보에서도 레플리카 가능인지 코드로 본다. LLM은 쓰지 않는다."""
 
 from agent.llm import LlmClient
+from agent.price import item_path
 from agent.report import Finding, Side, mismatch_status
 
 CHECK = "replica"
 
 
 def check_replica(bundle: dict, llm: LlmClient) -> list[Finding]:
-    info = {item["item_id"]: item for item in bundle.get("item_info", [])}
+    info = {
+        item["item_id"]: (i, item) for i, item in enumerate(bundle.get("item_info", []))
+    }
     findings = []
     for index, row in enumerate(bundle["event_settings"].get("items", [])):
-        item = info.get(row["item_id"], {})
+        position, item = info.get(row["item_id"], (None, {}))
         # 아이템 정보에 없는 아이템은 이름을 몰라 item_id를 대상 자리에 쓴다
         name = item.get("name", row["item_id"])
         allowed, eligible = row["replica_allowed"], item.get("replica_eligible")
@@ -21,7 +24,11 @@ def check_replica(bundle: dict, llm: LlmClient) -> list[Finding]:
                 allowed,
                 f"event_settings.items[{index}].replica_allowed",
             ),
-            Side(f"item_info[{name}].replica_eligible", eligible, None),
+            Side(
+                f"item_info[{name}].replica_eligible",
+                eligible,
+                item_path(position, "replica_eligible"),
+            ),
         )
         if not item:
             status = "unverifiable"

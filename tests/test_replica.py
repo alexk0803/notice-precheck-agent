@@ -31,6 +31,7 @@ def test_allowed_but_not_eligible_is_critical_and_blocked():
         ("item_info[和傘].replica_eligible", False),
     }
     assert finding.reason == "설정은 레플리카 허용인데 아이템 정보는 레플리카 불가"
+    assert finding.sides[1].quote == "item_info[0].replica_eligible"
 
 
 def test_allowed_and_eligible_is_match():

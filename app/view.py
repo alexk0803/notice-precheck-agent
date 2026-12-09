@@ -92,7 +92,8 @@ FIELD_LABEL = {
     "end_time": "끝 시각",
     "rarity": "레어도",
     "recipe_no": "레시피 번호",
-    "replica_eligible": "레플리카 가능 여부",
+    # 카드 출처 줄이 두 쪽에서 한 줄로 끝나도록 짧게 쓴다. 가능·불가는 값에 나온다
+    "replica_eligible": "레플리카",
     "unlock_condition": "해금 조건",
     "tag": "태그",
     "schedule": "일정",
@@ -100,9 +101,10 @@ FIELD_LABEL = {
     "audience_condition": "발송 조건",
     "audience_count": "발송 인원",
 }
-# 설정 안의 경로(event_settings.sales[0].discount_pct)에 나오는 칸 이름
-SETTINGS_LABEL = {
+# 설정과 아이템 정보 안의 경로(event_settings.sales[0].discount_pct, item_info[0].list_price)에 나오는 칸 이름
+PATH_LABEL = {
     "event_settings": "설정",
+    "item_info": "아이템 정보",
     "period": "기간",
     "start": "시작",
     "end": "끝",
@@ -223,13 +225,14 @@ def value_text(ref: str, value) -> str:
 
 
 def quote_text(side: Side) -> str | None:
-    """문구 쪽은 원문 부분을 그대로, 설정 쪽은 설정 안의 경로를 "설정 › 판매 1 › 할인율"로 읽는다."""
-    if side.quote is None or not side.ref.startswith("event_settings["):
+    """문구 쪽은 원문 부분을 그대로 쓴다. 설정과 아이템 정보 쪽은 그 안의 경로를
+    "설정 › 판매 1 › 할인율", "아이템 정보 1 › 정가"로 읽는다."""
+    if side.quote is None or not side.ref.startswith(("event_settings[", "item_info[")):
         return side.quote
     parts = []
     for part in side.quote.split("."):
         name, _, index = part.partition("[")
-        label = SETTINGS_LABEL.get(name) or FIELD_LABEL.get(name, name)
+        label = PATH_LABEL.get(name) or FIELD_LABEL.get(name, name)
         parts.append(f"{label} {int(index.rstrip(']')) + 1}" if index else label)
     return " › ".join(parts)
 

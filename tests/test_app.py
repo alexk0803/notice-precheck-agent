@@ -122,25 +122,27 @@ def test_korean_weekday_fixed_in_notice_is_releasable(recorded):
 
 
 @pytest.mark.parametrize(
-    ("bundle_id", "label", "values", "caption"),
+    ("bundle_id", "label", "values", "caption", "positions"),
     [
         (
             "dev-mock-r04-price",
             "**정가**",
             {"1500", "300"},
             "아이템 정보 · こもれびハンモック · 정가",
+            {"설정 › 가격 1 › 가격", "아이템 정보 1 › 정가"},
         ),
         (
             "dev-mock-r07-replica",
             "**레플리카**",
             {"가능", "불가"},
-            "아이템 정보 · しずくの和傘 · 레플리카 가능 여부",
+            "아이템 정보 · しずくの和傘 · 레플리카",
+            {"설정 › 아이템 1 › 레플리카 허용", "아이템 정보 1 › 레플리카"},
         ),
     ],
     ids=["price", "replica"],
 )
 def test_item_info_incident_shows_critical_card(
-    recorded, bundle_id, label, values, caption
+    recorded, bundle_id, label, values, caption, positions
 ):
     at = check(open_sample(bundle_id))
     [verdict] = at.error
@@ -148,6 +150,8 @@ def test_item_info_incident_shows_critical_card(
     assert label in badges(at)
     assert values <= shown_values(at)
     assert caption in captions(at)
+    # 두 쪽 모두 묶음 안의 원본 자리를 적는다
+    assert positions <= {t.value for t in at.text}
 
 
 def test_japanese_sample_shows_translation_and_language(recorded):
