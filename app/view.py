@@ -1,10 +1,12 @@
 """화면이 쓰는 순수 함수. Streamlit을 부르지 않아서 시험에서 바로 불러 쓴다."""
 
 import copy
+import json
 from datetime import date, datetime
 from pathlib import Path
 
-from agent import Finding, Side, load_bundle
+from agent import Finding, Report, Side, load_bundle
+from agent.check import covering
 from agent.weekday import KO_WEEKDAYS
 from agent.wording import original_lang
 
@@ -92,7 +94,8 @@ FIELD_LABEL = {
     "end_time": "끝 시각",
     "rarity": "레어도",
     "recipe_no": "레시피 번호",
-    "replica_eligible": "레플리카 가능 여부",
+    # 카드 출처 줄이 두 쪽에서 한 줄로 끝나도록 짧게 쓴다. 가능·불가는 값에 나온다
+    "replica_eligible": "레플리카",
     "unlock_condition": "해금 조건",
     "tag": "태그",
     "schedule": "일정",
@@ -100,9 +103,18 @@ FIELD_LABEL = {
     "audience_condition": "발송 조건",
     "audience_count": "발송 인원",
 }
-# 설정 안의 경로(event_settings.sales[0].discount_pct)에 나오는 칸 이름
-SETTINGS_LABEL = {
+# 접수에서 고치는 설정 칸. 검사가 대조하는 설정 항목(ref의 항목)마다 하나이고,
+# 값은 (설정의 표, 그 줄의 칸, 칸 이름표의 끝)이다. 검사가 새 설정 항목을 대조하면 여기에 더한다.
+# 빠지면 tests/test_app.py가 잡는다
+SETTING_FIELDS = {
+    "discount_pct": ("sales", "discount_pct", "할인율(%)"),
+    "price": ("prices", "price", "판매가"),
+    "replica_eligible": ("items", "replica_allowed", "레플리카 허용"),
+}
+# 설정과 아이템 정보 안의 경로(event_settings.sales[0].discount_pct, item_info[0].list_price)에 나오는 칸 이름
+PATH_LABEL = {
     "event_settings": "설정",
+    "item_info": "아이템 정보",
     "period": "기간",
     "start": "시작",
     "end": "끝",
@@ -123,25 +135,73 @@ def load_samples(folder: Path) -> dict[str, dict]:
     return {b["bundle_id"]: b for b in bundles}
 
 
+def load_expected(folder: Path) -> dict[str, dict]:
+    """샘플 폴더의 기준 답안을 bundle_id로 읽는다. 개발용 묶음 폴더만 넘긴다."""
+    answers = (
+        json.loads(p.read_text(encoding="utf-8"))
+        for p in sorted(folder.glob("*.expected.json"))
+    )
+    return {a["bundle_id"]: a for a in answers}
+
+
+def expected_line(expected: dict) -> str:
+    """기준 답안의 판정. "기준: 차단 · 정가", "기준: 출고 가능", "기준: 확인 불가".
+
+    어긋난 쌍은 맡은 검사 이름으로, 맡은 검사가 없으면 항목 이름으로 쓴다. 경고는 앞에 "경고"를 붙인다.
+    빠진 곳만 있는 묶음은 차단 대신 "확인 불가"만 쓴다.
+    """
+    mismatches, missing = expected["mismatches"], expected["missing"]
+    parts = [] if missing and not mismatches else [STATE_LABEL[expected["verdict"]]]
+    for mismatch in mismatches:
+        refs = [side["ref"] for side in mismatch["sides"]]
+        checks = sorted(covering(*refs))
+        name = CHECK_LABEL[checks[0]] if checks else FIELD_LABEL[field_of(refs[0])]
+        label = name if mismatch["severity"] == "critical" else f"경고 {name}"
+        if label not in parts:
+            parts.append(label)
+    if missing:
+        parts.append("확인 불가")
+    return "기준: " + " · ".join(parts)
+
+
 def first_sample_index(bundle_ids: list[str]) -> int:
     """처음 고를 샘플의 위치. FIRST_SAMPLE이 없으면 맨 앞 샘플이다."""
     return bundle_ids.index(FIRST_SAMPLE) if FIRST_SAMPLE in bundle_ids else 0
 
 
-def sample_label(bundle: dict) -> str:
-    """ "[한국어] 겨울맞이 감사 세일 (dev-ko-winter-sale)"처럼 원문 언어를 앞에 붙인다."""
+def sample_label(bundle: dict, expected: dict | None = None) -> str:
+    """ "[한국어] 겨울맞이 감사 세일 (dev-ko-winter-sale) · 기준: 차단 · 할인율 · 요일".
+
+    원문 언어를 앞에, 기준 답안이 있으면 그 판정을 뒤에 붙인다.
+    """
     lang = LANG_LABEL[original_lang(bundle)]
-    return f"[{lang}] {bundle['event_name']} ({bundle['bundle_id']})"
+    label = f"[{lang}] {bundle['event_name']} ({bundle['bundle_id']})"
+    return f"{label} · {expected_line(expected)}" if expected else label
 
 
-def edited_bundle(bundle: dict, wording: dict[str, str], discounts: list[int]) -> dict:
-    """화면에서 고친 문구(원문)와 할인율을 넣은 사본. 원래 묶음은 그대로 둔다."""
+def setting_row_name(bundle: dict, row: dict) -> str:
+    """설정 줄의 이름. 판매는 "아이템 / 세일", 아이템 줄은 아이템 정보의 이름이고 없으면 item_id다."""
+    if "item_id" not in row:
+        return f"{row['target']} / {row['sale_type']}"
+    names = {item["item_id"]: item["name"] for item in bundle.get("item_info", [])}
+    return names.get(row["item_id"], row["item_id"])
+
+
+def edited_bundle(
+    bundle: dict, wording: dict[str, str], settings: dict[str, list]
+) -> dict:
+    """화면에서 고친 문구(원문)와 설정 값을 넣은 사본. 원래 묶음은 그대로 둔다.
+
+    settings는 SETTING_FIELDS의 항목마다 설정 표의 줄 순서대로 놓은 값이다.
+    """
     edited = copy.deepcopy(bundle)
     lang = original_lang(bundle)
     for doc, text in wording.items():
         edited["wording"][doc][lang] = text
-    for row, pct in zip(edited["event_settings"].get("sales", []), discounts):
-        row["discount_pct"] = pct
+    for field, values in settings.items():
+        table, column, _ = SETTING_FIELDS[field]
+        for row, value in zip(edited["event_settings"].get(table, []), values):
+            row[column] = value
     return edited
 
 
@@ -193,6 +253,16 @@ def flow_line(state: str | None) -> str:
     return " → ".join(badges)
 
 
+def usage_line(report: Report) -> str:
+    """검수 비용 한 줄. 저장된 응답을 재생했으면 시간이 실제 처리 시간이 아니라고 앞에 적는다."""
+    llm = report.llm
+    line = (
+        f"검수 시간 {report.elapsed_seconds:.2f}초 · LLM 호출 {llm.calls}회 · "
+        f"토큰 {llm.total_tokens:,}"
+    )
+    return f"{MODE_LABEL['recorded']} 재생 · {line}" if llm.mode == "recorded" else line
+
+
 def field_of(ref: str) -> str:
     return ref.rpartition(".")[2]
 
@@ -223,15 +293,26 @@ def value_text(ref: str, value) -> str:
 
 
 def quote_text(side: Side) -> str | None:
-    """문구 쪽은 원문 부분을 그대로, 설정 쪽은 설정 안의 경로를 "설정 › 판매 1 › 할인율"로 읽는다."""
-    if side.quote is None or not side.ref.startswith("event_settings["):
+    """문구 쪽은 원문 부분을 그대로 쓴다. 설정과 아이템 정보 쪽은 그 안의 경로를
+    "설정 › 판매 1 › 할인율", "아이템 정보 1 › 정가"로 읽는다."""
+    if side.quote is None or not side.ref.startswith(("event_settings[", "item_info[")):
         return side.quote
     parts = []
     for part in side.quote.split("."):
         name, _, index = part.partition("[")
-        label = SETTINGS_LABEL.get(name) or FIELD_LABEL.get(name, name)
+        label = PATH_LABEL.get(name) or FIELD_LABEL.get(name, name)
         parts.append(f"{label} {int(index.rstrip(']')) + 1}" if index else label)
     return " › ".join(parts)
+
+
+def item_line(item: dict) -> str:
+    """아이템 정보 한 줄. "こもれびハンモック (item-20417) · 정가 300 · 레플리카 불가"."""
+    fields = (
+        f"{FIELD_LABEL[k]} {value_text(k, v)}"
+        for k, v in item.items()
+        if k in FIELD_LABEL
+    )
+    return " · ".join((f"{item['name']} ({item['item_id']})", *fields))
 
 
 def period_text(period: dict) -> str:

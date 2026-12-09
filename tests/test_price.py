@@ -27,6 +27,10 @@ def test_price_different_from_list_price_is_critical_and_blocked():
         ("item_info[ハンモック].list_price", 1000),
     }
     assert finding.reason == "설정 판매가 200은 아이템 정보 정가 1000과 다름"
+    assert [s.quote for s in finding.sides] == [
+        "event_settings.prices[0].price",
+        "item_info[0].list_price",
+    ]
 
 
 def test_price_equal_to_list_price_is_match_and_releasable():
@@ -52,6 +56,8 @@ def test_item_missing_from_item_info_is_unverifiable():
     assert report.verdict == "blocked"
     assert finding.status == "unverifiable"
     assert finding.stage == "compare"
+    # 아이템 정보에 자리가 없으니 원본 위치도 없다
+    assert finding.sides[1].quote is None
 
 
 def test_item_without_list_price_is_unverifiable():
