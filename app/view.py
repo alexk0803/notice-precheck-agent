@@ -71,7 +71,12 @@ STATUS_LABEL = {
 # 5.3의 색. 일치는 접어 두므로 색이 없다
 STATUS_COLOR = {"critical": "red", "unverifiable": "gray", "warning": "orange"}
 CARD_ORDER = ("critical", "unverifiable", "warning")
-CHECK_LABEL = {"discount": "할인율", "weekday": "요일"}
+CHECK_LABEL = {
+    "discount": "할인율",
+    "weekday": "요일",
+    "price": "정가",
+    "replica": "레플리카",
+}
 METHOD_LABEL = {"code": "코드로 판정", "llm": "LLM이 뽑고 코드가 대조"}
 LANG_LABEL = {"ja": "일본어", "ko": "한국어"}
 # ref의 마지막 칸. 목록은 goldset/bundle.schema.json의 $defs/field와 같다
@@ -107,6 +112,7 @@ SETTINGS_LABEL = {
     "schedule": "일정",
     "missions": "미션",
     "items": "아이템",
+    "replica_allowed": "레플리카 허용",
 }
 
 
@@ -203,10 +209,12 @@ def side_source(ref: str) -> str:
 
 
 def value_text(ref: str, value) -> str:
-    """할인율에는 %를, 날짜에는 계산한 요일을 붙인다. 2025-05-06 → "2025-05-06 (화)"."""
+    """할인율에는 %를, 날짜에는 계산한 요일을 붙이고, 참거짓은 가능·불가로 쓴다. 2025-05-06 → "2025-05-06 (화)"."""
     field = field_of(ref)
     if value is None:
         return "없음"
+    if isinstance(value, bool):
+        return "가능" if value else "불가"
     if field == "discount_pct":
         return f"{value}%"
     if field.endswith("_date"):
