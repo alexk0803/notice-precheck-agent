@@ -43,11 +43,12 @@ REPORT_VERDICT = (
 )
 # 앱이 스크립트를 다시 도는 동안에만 상태 표시가 나온다
 APP_IDLE = "!document.querySelector('[data-testid=stStatusWidget]')"
-# 화면의 글자와, innerText에 잡히지 않는 입력 칸 값(고른 샘플, 문구, 할인율)
+# 화면의 글자와, innerText에 잡히지 않는 입력 칸 값(고른 샘플, 문구, 할인율, 사유와 담당자)
 PAGE_TEXT = (
     "(() => { const main = document.querySelector('[data-testid=stMain]') || document.body;"
     " const fields = [...main.querySelectorAll('[data-testid=stSelectbox],"
-    " [data-testid=stTextArea], [data-testid=stNumberInput]')].map(w => {"
+    " [data-testid=stTextArea], [data-testid=stNumberInput],"
+    " [data-testid=stTextInput]')].map(w => {"
     " const f = w.querySelector('input, textarea');"
     " return (w.querySelector('label')?.innerText.trim() || '') + ': ' + (f ? f.value : ''); });"
     " return main.innerText + '\\n\\n--- 입력 칸 ---\\n' + fields.join('\\n'); })()"
@@ -212,10 +213,17 @@ async def edit_notice(cdp: Cdp, old: str, new: str):
     await cdp.wait_for(f"{area}.value.includes({json.dumps(new)})", "공지 고침")
 
 
+async def fill(cdp: Cdp, label: str, text: str):
+    """이름표가 label인 한 줄 입력 칸(기각 사유, 해제 사유, 담당자)에 text를 넣고 Enter로 넘긴다."""
+    field = widget_input("stTextInput", label, "input")
+    await cdp.replace_input(field, text)
+    await cdp.wait_for(f"{field}.value === {json.dumps(text)}", f"{label} 입력")
+
+
 async def click_text(cdp: Cdp, text: str):
-    """글자에 text가 든 버튼이나 접힌 칸("일치 2건")을 누른다. 접힌 칸 글자 앞에는 아이콘 이름이 붙는다."""
+    """글자에 text가 든 버튼, 접힌 칸("일치 2건"), 탭("비교표")을 누른다. 접힌 칸 글자 앞에는 아이콘 이름이 붙는다."""
     target = (
-        "[...document.querySelectorAll('button, summary')]"
+        "[...document.querySelectorAll('button, summary, [role=tab]')]"
         f".find(e => e.innerText.includes({json.dumps(text)}))"
     )
     await cdp.click(target)
@@ -233,6 +241,7 @@ STEPS = {
     "check": check,
     "set_discount": set_discount,
     "edit_notice": edit_notice,
+    "fill": fill,
     "click_text": click_text,
     "expect": expect,
 }

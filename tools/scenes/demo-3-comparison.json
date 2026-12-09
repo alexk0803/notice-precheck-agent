@@ -1,0 +1,11 @@
+{
+  "about": "시연 장면 3: 비교표 탭. 12/12 마지막 평가 전에는 네 방법의 칸이 모두 미측정이다",
+  "mode": "recorded",
+  "steps": [
+    ["expect", "저장된 응답"],
+    ["click_text", "비교표"],
+    ["expect", "묶음 전체를 LLM에 붙여 넣기"],
+    ["expect", "미측정"],
+    ["shoot", "1-comparison"]
+  ]
+}

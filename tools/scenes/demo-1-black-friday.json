@@ -1,0 +1,20 @@
+{
+  "about": "시연 장면 1: 할인율 치명적 불일치로 차단 → 설정을 고친다 → 접수 칸에서 할인율을 고쳐 다시 검수 → 출고 가능",
+  "mode": "recorded",
+  "steps": [
+    ["expect", "① 묶음 접수"],
+    ["pick", "dev-sale-popeye"],
+    ["check"],
+    ["expect", "차단 · 치명적 1 · 경고 0 · 확인 불가 0"],
+    ["expect", "공지는 30%, 설정은 10%"],
+    ["shoot", "1-blocked"],
+    ["click_text", "설정을 고친다"],
+    ["expect", "왼쪽 접수 칸에서 설정을 고치고 검수를 다시 눌러 주세요."],
+    ["expect", "처리 기록"],
+    ["shoot", "2-fix-settings-chosen"],
+    ["set_discount", "わんわんポップアイ", 30],
+    ["check"],
+    ["expect", "차단 → 출고 가능"],
+    ["shoot", "3-releasable"]
+  ]
+}
