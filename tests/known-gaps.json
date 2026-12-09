@@ -6,5 +6,9 @@
   "dev-mock-n03-hangaku": {
     "reason": "半額은 공지에서 센 할인율(notice_rates)에 들어가지 않아 확인 불가가 됨",
     "issue": 61
+  },
+  "dev-mock-u03-max-rate": {
+    "reason": "最大30%OFF를 모델이 30으로 단정해 이유 불일치로 막힘",
+    "issue": 61
   }
 }

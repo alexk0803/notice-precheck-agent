@@ -36,4 +36,5 @@ def test_dev_bundle_replays_to_expected_answer(path, request):
     if recording_missing and original_lang(load_bundle(path)) == "ko":
         pytest.skip(f"한국어 묶음의 저장된 응답을 아직 기록하지 않음: {score.detail}")
 
-    assert score.as_expected, score
+    # 3.2는 이유 일치를 따로 세지만, 맞던 이유가 틀어지는 것도 새로 생긴 틀림으로 막는다
+    assert score.as_expected and score.reason_match is not False, score

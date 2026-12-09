@@ -162,7 +162,8 @@ def notice_line(notice: Notice) -> str:
 
 
 def mention(role: Role, logins: dict[Role, str]) -> str:
-    return f"@{logins[role]}" if role in logins else f"{role} 역할(GitHub 아이디 없음)"
+    """PR 댓글과 요약에서는 부르지 않고 아이디만 보인다. 부르는 것은 main의 역할별 이슈가 바뀔 때다."""
+    return f"`{logins[role]}`" if role in logins else f"{role} 역할(GitHub 아이디 없음)"
 
 
 def render(
