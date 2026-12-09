@@ -1,12 +1,13 @@
 """화면 예외 처리(W35): 호출 실패·시간 초과, 한도 초과, 확인 불가, 문구 길이 초과.
 
-LLM_MODE=fake로 네 경우를 돌리고, 데모가 쓸 recorded_or_live는 가짜 Groq(FakeGroq)를 끼워 돌린다.
+LLM_MODE=fake로 네 경우를 돌리고, 데모가 쓸 recorded_or_live는 가짜 Claude(FakeClaude)나 가짜 Groq(FakeGroq)를
+끼워 돌린다.
 어느 시험도 네트워크로 나가지 않는다.
 """
 
 import pytest
 from streamlit.testing.v1 import AppTest
-from stub_llm import claim, groq_body, install_fake_groq
+from stub_llm import claim, claude_answer, install_fake_claude, install_fake_groq
 from test_app import badges, captions, check, open_sample
 
 from agent.llm import LIMIT_MESSAGE
@@ -137,27 +138,24 @@ def test_too_long_wording_clears_old_report(fake):
 
 @pytest.fixture
 def demo(monkeypatch):
-    """데모 방식(recorded_or_live)에 가짜 Groq를 끼운다."""
+    """데모 방식(recorded_or_live)의 기본 공급자(claude) 자리에 가짜 Claude를 끼운다."""
     monkeypatch.setenv("LLM_MODE", "recorded_or_live")
-
-    def use(*steps):
-        return install_fake_groq(monkeypatch, *steps)
-
-    return use
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+    return install_fake_claude(monkeypatch, claude_answer([CLAIM_35]))
 
 
 def test_demo_replays_sample_and_calls_live_for_new_wording(demo):
-    groq = demo((200, {}, groq_body([CLAIM_35])))
+    claude = demo
     at = check(open_sample("dev-sale-popeye"))
     assert "저장된 응답, 없으면 실제 호출" in badges(at)
     assert reasons(at) == ["이유: 공지는 30%, 설정은 10%"]
-    assert groq.requests == []
+    assert claude.requests == []
     assert calls_left(at) == f"{SESSION_LIVE_CALLS}/{SESSION_LIVE_CALLS}번"
     assert cost_line(at).startswith("저장된 응답 재생 · ")
 
     check(set_notice(at, POPEYE_NOTICE.replace("30", "35")))
     assert reasons(at) == ["이유: 공지는 35%, 설정은 10%"]
-    assert len(groq.requests) == 1
+    assert len(claude.requests) == 1
     assert calls_left(at) == f"{SESSION_LIVE_CALLS - 1}/{SESSION_LIVE_CALLS}번"
     # 실제로 부른 검수는 재생 표시 없이 실제 호출 수를 적는다
     assert cost_line(at).startswith("검수 시간 ")
@@ -165,27 +163,30 @@ def test_demo_replays_sample_and_calls_live_for_new_wording(demo):
 
 
 def test_demo_limit_blocks_new_wording_but_samples_keep_working(demo):
-    groq = demo((200, {}, groq_body([CLAIM_35])))
+    claude = demo
     at = set_notice(open_sample("dev-sale-popeye"), POPEYE_NOTICE.replace("30", "35"))
     for _ in range(SESSION_LIVE_CALLS):
         check(at)
-    assert len(groq.requests) == SESSION_LIVE_CALLS and not at.warning
+    assert len(claude.requests) == SESSION_LIVE_CALLS and not at.warning
 
     check(at)
     [notice] = at.warning
     assert notice.value.startswith(LIMIT_MESSAGE)
     [reason] = reasons(at)
     assert reason.startswith(f"이유: {LIMIT_MESSAGE}")
-    assert len(groq.requests) == SESSION_LIVE_CALLS
+    assert len(claude.requests) == SESSION_LIVE_CALLS
 
     check(set_notice(at, POPEYE_NOTICE))
     assert not at.warning
     assert reasons(at) == ["이유: 공지는 30%, 설정은 10%"]
-    assert len(groq.requests) == SESSION_LIVE_CALLS
+    assert len(claude.requests) == SESSION_LIVE_CALLS
 
 
-def test_demo_groq_daily_limit_shows_message(demo):
-    groq = demo((429, {"retry-after": "3600"}, None))
+def test_demo_on_groq_shows_daily_limit(monkeypatch):
+    """Groq 키로 데모를 켜면 LLM_PROVIDER도 groq로 둔다. Groq 하루 한도는 그대로 알린다."""
+    monkeypatch.setenv("LLM_MODE", "recorded_or_live")
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    groq = install_fake_groq(monkeypatch, (429, {"retry-after": "3600"}, None))
     at = check(
         set_notice(open_sample("dev-sale-popeye"), POPEYE_NOTICE.replace("30", "35"))
     )

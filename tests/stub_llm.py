@@ -124,3 +124,32 @@ def install_fake_groq(monkeypatch, *steps) -> FakeGroq:
     monkeypatch.setattr(llm.time, "sleep", lambda seconds: None)
     monkeypatch.setenv("GROQ_API_KEY", "fake-key-for-tests")
     return fake
+
+
+class FakeClaude:
+    """agent.llm.claude_reply 자리에 끼우는 가짜 Claude. claude CLI를 띄우지 않는다.
+
+    replies는 답 문자열의 목록이다. 차례대로 내고, 마지막 것은 계속 반복한다. 부를 때마다 (모델, 문구)를 남긴다.
+    """
+
+    def __init__(self, *replies, tokens=1234):
+        self.replies = list(replies)
+        self.tokens = tokens
+        self.requests = []
+
+    def __call__(self, model, instruction, text):
+        self.requests.append((model, text))
+        reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
+        return reply, self.tokens
+
+
+def claude_answer(claims) -> str:
+    """Claude가 내는 답 문자열. 답은 {"claims": claims}다."""
+    return json.dumps({"claims": claims}, ensure_ascii=False)
+
+
+def install_fake_claude(monkeypatch, *replies, tokens=1234) -> FakeClaude:
+    """기본 공급자(claude)를 FakeClaude가 답하게 한다. CLI를 다루는 시험은 tests/test_claude_cli.py에 있다."""
+    fake = FakeClaude(*replies, tokens=tokens)
+    monkeypatch.setattr(llm, "claude_reply", fake)
+    return fake

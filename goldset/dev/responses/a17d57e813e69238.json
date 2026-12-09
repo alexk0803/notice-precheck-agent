@@ -1,5 +1,5 @@
 {
-  "model": "openai/gpt-oss-120b",
+  "model": "claude-sonnet-5-5",
   "instruction_sha256": "b5c6ca60e3c46169359cbde3b21287a16ce5d5401df90d0c479fd8c2e8f8638e",
   "text": "「ブラックフライデーセール」で「ふわふわクッション」が３０％ＯＦＦ！",
   "response": {
@@ -8,9 +8,9 @@
         "target": "ふわふわクッション",
         "sale_type": "ブラックフライデーセール",
         "discount_pct": 30,
-        "evidence": "「ブラックフライデーセール」で「ふわふわクッション」が３０％ＯＦＦ！"
+        "evidence": "「ふわふわクッション」が３０％ＯＦＦ"
       }
     ]
   },
-  "total_tokens": 396
+  "total_tokens": 947
 }
