@@ -2,7 +2,7 @@
 
     python -m agent goldset/dev/dev-sale-popeye.json [--record]
 
-호출 방식은 LLM_MODE(live, recorded, fake)로 고르고, 없으면 recorded다.
+호출 방식은 LLM_MODE(live, recorded, recorded_or_live, fake)로 고르고, 없으면 recorded다.
 """
 
 import argparse
