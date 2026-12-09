@@ -8,7 +8,7 @@
 - 호출 실패를 보는 기능은 fake 앱을 따로 띄운다: `app.py launch --port 8611 --mode fake`.
 - 샘플은 `goldset/dev/`의 개발용 16묶음이고, 저장된 응답은 `goldset/dev/responses/`에 있다.
 - 첫 샘플은 `dev-ko-winter-sale`(한국어 겨울 세일)이다.
-- 앱은 저장하는 데이터가 없다. 고친 문구와 할인율은 그 화면 안에서만 살고, 새로 접속하면 처음으로 돌아간다.
+- 앱은 저장하는 데이터가 없다. 고친 문구와 할인율, 처리 기록은 그 화면 안에서만 살고, 새로 접속하면 처음으로 돌아간다.
 
 ## 모는 법
 
@@ -40,4 +40,5 @@
 - [검수와 리포트](./report.md): 판정 줄, 카드의 두 쪽 값과 출처와 인용과 이유, 접어 둔 일치. 장면 `check-report`, `ja-weekday`.
 - [고친 뒤 다시 검수](./fix-recheck.md): 설정이나 문구를 고치고 다시 검수하면 판정이 바뀐다. 장면 `ko-winter-sale`, `ja-discount`.
 - [호출 실패](./llm-failure.md): LLM 호출이 실패하거나 저장된 응답이 없으면 할인율이 확인 불가로 차단된다. 장면 `llm-failure`(fake 앱), `recorded-miss`.
+- [처리와 차단 해제](./handling.md): 카드의 처리 버튼 셋, 사유를 적은 오탐 기각과 차단 해제, 처리 기록, 흐름 띠, 비교표 탭. 장면 `demo-1-black-friday`, `demo-2-unverifiable-release`, `demo-3-comparison`.
 - [CLI 묶음 검수](./cli.md): 묶음 파일 하나를 검수하고 판정마다 단계를 담은 리포트 JSON을 낸다.
