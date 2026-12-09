@@ -260,6 +260,16 @@ def quote_text(side: Side) -> str | None:
     return " › ".join(parts)
 
 
+def item_line(item: dict) -> str:
+    """아이템 정보 한 줄. "こもれびハンモック (item-20417) · 정가 300 · 레플리카 불가"."""
+    fields = (
+        f"{FIELD_LABEL[k]} {value_text(k, v)}"
+        for k, v in item.items()
+        if k in FIELD_LABEL
+    )
+    return " · ".join((f"{item['name']} ({item['item_id']})", *fields))
+
+
 def period_text(period: dict) -> str:
     """설정의 기간을 "2025-04-27 15:00 ~ 2025-05-06 23:59"로 쓴다."""
     start, end = (

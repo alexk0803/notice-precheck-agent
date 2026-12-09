@@ -31,6 +31,7 @@ from app.view import (
     first_sample_index,
     flow_line,
     headline,
+    item_line,
     load_samples,
     period_text,
     quote_text,
@@ -171,6 +172,11 @@ def intake(samples: dict[str, dict]) -> dict:
     }
     if period := settings.get("period"):
         st.text(f"기간: {period_text(period)}")
+    if items := bundle.get("item_info"):
+        with st.expander(f"아이템 정보 {len(items)}개"):
+            st.caption("검사가 설정과 대조하는 기준 값이에요. 여기서는 고칠 수 없어요.")
+            for item in items:
+                st.text(item_line(item))
     return edited_bundle(bundle, wording, edits)
 
 

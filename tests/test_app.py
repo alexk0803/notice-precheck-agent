@@ -177,6 +177,14 @@ def test_replica_setting_fixed_in_intake_is_releasable(recorded):
     assert verdict.value == "차단 → 출고 가능"
 
 
+def test_item_info_shown_read_only_in_intake(recorded):
+    at = open_sample("dev-mock-r07-replica")
+    [info] = [e for e in at.expander if e.label == "아이템 정보 1개"]
+    assert [t.value for t in info.text] == ["しずくの和傘 (item-30988) · 레플리카 불가"]
+    # 읽기 전용이라 칸 안에 입력 위젯이 없다
+    assert not info.text_input and not info.number_input and not info.checkbox
+
+
 def test_every_checked_setting_has_an_intake_control():
     """검사가 대조하는 설정 항목마다 접수에 고칠 칸이 있다.
 
