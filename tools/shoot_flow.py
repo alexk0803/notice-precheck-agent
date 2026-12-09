@@ -43,14 +43,16 @@ REPORT_VERDICT = (
 )
 # 앱이 스크립트를 다시 도는 동안에만 상태 표시가 나온다
 APP_IDLE = "!document.querySelector('[data-testid=stStatusWidget]')"
-# 화면의 글자와, innerText에 잡히지 않는 입력 칸 값(고른 샘플, 문구, 할인율, 사유와 담당자)
+# 화면의 글자와, innerText에 잡히지 않는 입력 칸 값(고른 샘플, 문구, 설정 값, 사유와 담당자).
+# 체크 상자는 켜졌으면 true다
 PAGE_TEXT = (
     "(() => { const main = document.querySelector('[data-testid=stMain]') || document.body;"
     " const fields = [...main.querySelectorAll('[data-testid=stSelectbox],"
     " [data-testid=stTextArea], [data-testid=stNumberInput],"
-    " [data-testid=stTextInput]')].map(w => {"
+    " [data-testid=stTextInput], [data-testid=stCheckbox]')].map(w => {"
     " const f = w.querySelector('input, textarea');"
-    " return (w.querySelector('label')?.innerText.trim() || '') + ': ' + (f ? f.value : ''); });"
+    " const value = !f ? '' : f.type === 'checkbox' ? f.checked : f.value;"
+    " return (w.querySelector('label')?.innerText.trim() || '') + ': ' + value; });"
     " return main.innerText + '\\n\\n--- 입력 칸 ---\\n' + fields.join('\\n'); })()"
 )
 
@@ -203,6 +205,23 @@ async def set_discount(cdp: Cdp, item: str, pct: int):
     await cdp.wait_for("true", f"{item} 할인율 {pct}")
 
 
+async def set_price(cdp: Cdp, item: str, price: int):
+    field = widget_input("stNumberInput", f"{item} 판매가", "input")
+    await cdp.replace_input(field, str(price))
+    await cdp.wait_for("true", f"{item} 판매가 {price}")
+
+
+async def set_replica(cdp: Cdp, item: str, allowed: bool):
+    """설정의 "<아이템> 레플리카 허용" 상자가 allowed가 되게 한다. 이미 그렇면 누르지 않는다."""
+    box = widget_input("stCheckbox", f"{item} 레플리카 허용", "input")
+    if await cdp.js(f"{box}?.checked") != allowed:
+        # 상자 자체는 보이지 않게 숨어 있어서 이름표를 누른다
+        await cdp.click(f"{box}?.closest('label')")
+    await cdp.wait_for(
+        f"{box}.checked === {json.dumps(allowed)}", f"{item} 레플리카 허용 {allowed}"
+    )
+
+
 async def edit_notice(cdp: Cdp, old: str, new: str):
     # 문구 칸의 글은 innerText에 잡히지 않으므로 칸의 value를 읽어 바꾼다
     area = widget_input("stTextArea", "공지", "textarea")
@@ -240,6 +259,8 @@ STEPS = {
     "pick": pick,
     "check": check,
     "set_discount": set_discount,
+    "set_price": set_price,
+    "set_replica": set_replica,
     "edit_notice": edit_notice,
     "fill": fill,
     "click_text": click_text,

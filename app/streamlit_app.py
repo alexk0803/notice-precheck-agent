@@ -22,6 +22,7 @@ from app.view import (
     FLOW_NOW,
     METHOD_LABEL,
     MODE_LABEL,
+    SETTING_FIELDS,
     STATUS_COLOR,
     STATUS_LABEL,
     WORDING_DOCS,
@@ -34,6 +35,7 @@ from app.view import (
     period_text,
     quote_text,
     sample_label,
+    setting_row_name,
     side_source,
     value_text,
 )
@@ -114,8 +116,18 @@ def show_refusal(where: str):
         st.warning(refused[1])
 
 
+def setting_input(field: str, label: str, value, key: str):
+    """설정 칸 하나. 참거짓은 체크 상자, 수는 숫자 칸이다. 할인율만 100을 넘지 않는다."""
+    if isinstance(value, bool):
+        return st.checkbox(label, value, key=key)
+    top = 100 if field == "discount_pct" else None
+    return st.number_input(
+        label, min_value=0, max_value=top, value=value, step=1, key=key
+    )
+
+
 def intake(samples: dict[str, dict]) -> dict:
-    """샘플을 고르고 문구와 할인율을 고친다. 검사할 묶음(고친 사본)을 돌려준다."""
+    """샘플을 고르고 문구와 설정을 고친다. 검사할 묶음(고친 사본)을 돌려준다."""
     bundle_ids = list(samples)
     bundle_id = st.selectbox(
         "샘플 묶음",
@@ -145,20 +157,21 @@ def intake(samples: dict[str, dict]) -> dict:
 
     st.subheader("설정")
     settings = bundle["event_settings"]
-    discounts = [
-        st.number_input(
-            f"{row['target']} / {row['sale_type']} 할인율(%)",
-            min_value=0,
-            max_value=100,
-            value=row["discount_pct"],
-            step=1,
-            key=f"{bundle_id}:discount:{i}",
-        )
-        for i, row in enumerate(settings.get("sales", []))
-    ]
+    edits = {
+        field: [
+            setting_input(
+                field,
+                f"{setting_row_name(bundle, row)} {label}",
+                row[column],
+                f"{bundle_id}:{field}:{i}",
+            )
+            for i, row in enumerate(settings.get(table, []))
+        ]
+        for field, (table, column, label) in SETTING_FIELDS.items()
+    }
     if period := settings.get("period"):
         st.text(f"기간: {period_text(period)}")
-    return edited_bundle(bundle, wording, discounts)
+    return edited_bundle(bundle, wording, edits)
 
 
 def show_handling(finding):

@@ -101,6 +101,14 @@ FIELD_LABEL = {
     "audience_condition": "발송 조건",
     "audience_count": "발송 인원",
 }
+# 접수에서 고치는 설정 칸. 검사가 대조하는 설정 항목(ref의 항목)마다 하나이고,
+# 값은 (설정의 표, 그 줄의 칸, 칸 이름표의 끝)이다. 검사가 새 설정 항목을 대조하면 여기에 더한다.
+# 빠지면 tests/test_app.py가 잡는다
+SETTING_FIELDS = {
+    "discount_pct": ("sales", "discount_pct", "할인율(%)"),
+    "price": ("prices", "price", "판매가"),
+    "replica_eligible": ("items", "replica_allowed", "레플리카 허용"),
+}
 # 설정과 아이템 정보 안의 경로(event_settings.sales[0].discount_pct, item_info[0].list_price)에 나오는 칸 이름
 PATH_LABEL = {
     "event_settings": "설정",
@@ -136,14 +144,29 @@ def sample_label(bundle: dict) -> str:
     return f"[{lang}] {bundle['event_name']} ({bundle['bundle_id']})"
 
 
-def edited_bundle(bundle: dict, wording: dict[str, str], discounts: list[int]) -> dict:
-    """화면에서 고친 문구(원문)와 할인율을 넣은 사본. 원래 묶음은 그대로 둔다."""
+def setting_row_name(bundle: dict, row: dict) -> str:
+    """설정 줄의 이름. 판매는 "아이템 / 세일", 아이템 줄은 아이템 정보의 이름이고 없으면 item_id다."""
+    if "item_id" not in row:
+        return f"{row['target']} / {row['sale_type']}"
+    names = {item["item_id"]: item["name"] for item in bundle.get("item_info", [])}
+    return names.get(row["item_id"], row["item_id"])
+
+
+def edited_bundle(
+    bundle: dict, wording: dict[str, str], settings: dict[str, list]
+) -> dict:
+    """화면에서 고친 문구(원문)와 설정 값을 넣은 사본. 원래 묶음은 그대로 둔다.
+
+    settings는 SETTING_FIELDS의 항목마다 설정 표의 줄 순서대로 놓은 값이다.
+    """
     edited = copy.deepcopy(bundle)
     lang = original_lang(bundle)
     for doc, text in wording.items():
         edited["wording"][doc][lang] = text
-    for row, pct in zip(edited["event_settings"].get("sales", []), discounts):
-        row["discount_pct"] = pct
+    for field, values in settings.items():
+        table, column, _ = SETTING_FIELDS[field]
+        for row, value in zip(edited["event_settings"].get(table, []), values):
+            row[column] = value
     return edited
 
 

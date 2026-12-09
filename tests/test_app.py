@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from app.view import FIELD_LABEL
+from agent.check import COVERAGE
+from app.view import FIELD_LABEL, SETTING_FIELDS
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "app" / "streamlit_app.py"
@@ -152,6 +153,44 @@ def test_item_info_incident_shows_critical_card(
     assert caption in captions(at)
     # 두 쪽 모두 묶음 안의 원본 자리를 적는다
     assert positions <= {t.value for t in at.text}
+
+
+def test_price_setting_fixed_in_intake_is_releasable(recorded):
+    at = check(open_sample("dev-mock-r04-price"))
+    assert at.error
+    [price] = [n for n in at.number_input if n.label == "こもれびハンモック 판매가"]
+    assert price.value == 1500
+    price.set_value(300).run()
+    check(at)
+    [verdict] = at.success
+    assert verdict.value == "차단 → 출고 가능"
+
+
+def test_replica_setting_fixed_in_intake_is_releasable(recorded):
+    at = check(open_sample("dev-mock-r07-replica"))
+    assert at.error
+    [allowed] = [c for c in at.checkbox if c.label == "しずくの和傘 레플리카 허용"]
+    assert allowed.value is True
+    allowed.uncheck().run()
+    check(at)
+    [verdict] = at.success
+    assert verdict.value == "차단 → 출고 가능"
+
+
+def test_every_checked_setting_has_an_intake_control():
+    """검사가 대조하는 설정 항목마다 접수에 고칠 칸이 있다.
+
+    없으면 그 카드에서 "설정을 고친다"를 골라도 고칠 곳이 없다. 새 검사가 설정 항목을
+    대조하면 SETTING_FIELDS에 칸을 더할 때까지 이 시험이 실패한다.
+    """
+    checked = {
+        field
+        for shapes in COVERAGE.values()
+        for shape in shapes
+        for doc, field in shape
+        if doc == "event_settings"
+    }
+    assert checked == set(SETTING_FIELDS)
 
 
 def test_japanese_sample_shows_translation_and_language(recorded):
