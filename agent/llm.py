@@ -1,6 +1,6 @@
 """LLM 호출. 환경 변수 LLM_MODE로 방식을, LLM_PROVIDER로 모델을 고른다.
 
-- live: LLM_PROVIDER(groq, claude)의 모델을 실제로 부른다. record=True면 응답을 묶음 폴더의
+- live: LLM_PROVIDER(claude, groq)의 모델을 실제로 부른다. record=True면 응답을 묶음 폴더의
   responses/에 저장한다.
 - recorded: 저장된 응답을 재생한다.
 - recorded_or_live: 저장된 응답이 있으면 재생하고, 없으면 live처럼 실제로 부른다. 데모가 쓴다.
@@ -27,9 +27,11 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-# 모델 이름은 여기 한 곳에만 둔다. groq는 Groq API, claude는 대회 계정의 Claude Code 헤드리스(claude -p)다
-PROVIDERS = {"groq": "openai/gpt-oss-120b", "claude": "claude-haiku-5-5"}
-MODEL = PROVIDERS["groq"]
+# 모델 이름은 여기 한 곳에만 둔다. claude는 대회 계정의 Claude Code 헤드리스(claude -p), groq는 Groq API다.
+# 12/10 비교로 기본을 claude-sonnet-5-5로 바꿨다(구현 계획서 2.1)
+PROVIDERS = {"claude": "claude-sonnet-5-5", "groq": "openai/gpt-oss-120b"}
+DEFAULT_PROVIDER = "claude"
+MODEL = PROVIDERS[DEFAULT_PROVIDER]
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
 MODES = ("live", "recorded", "recorded_or_live", "fake")
 FAKE_FAILURES = ("error", "timeout", "broken_json")
@@ -77,7 +79,7 @@ class LlmClient:
     mode: str
     responses_dir: Path | None = None
     record: bool = False
-    provider: str = "groq"
+    provider: str = DEFAULT_PROVIDER
     model: str = MODEL
     live_limit: int | None = None
     calls: int = 0
@@ -167,14 +169,14 @@ class LlmClient:
 def make_llm(
     responses_dir, record: bool = False, live_limit: int | None = None
 ) -> LlmClient:
-    """환경 변수 LLM_MODE(없으면 recorded)와 LLM_PROVIDER(없으면 groq)로 호출 객체를 만든다.
+    """환경 변수 LLM_MODE(없으면 recorded)와 LLM_PROVIDER(없으면 claude)로 호출 객체를 만든다.
 
     responses_dir은 묶음 폴더의 responses/다. live_limit은 재생하지 않고 부를 수 있는 횟수다.
     """
     mode = os.environ.get("LLM_MODE", "recorded")
     if mode not in MODES:
         raise ValueError(f"LLM_MODE는 {', '.join(MODES)} 중 하나다 (지금: {mode})")
-    provider = os.environ.get("LLM_PROVIDER", "groq")
+    provider = os.environ.get("LLM_PROVIDER", DEFAULT_PROVIDER)
     if provider not in PROVIDERS:
         raise ValueError(
             f"LLM_PROVIDER는 {', '.join(PROVIDERS)} 중 하나다 (지금: {provider})"
@@ -305,16 +307,33 @@ def claude_command() -> str:
     raise LlmError("claude CLI를 찾을 수 없음")
 
 
+# 바깥 Claude Code 세션이 하위 프로세스에 물려주는 값(CLAUDECODE, CLAUDE_EFFORT, 세션 아이디 등)은 넘기지 않는다.
+# 넘기면 중첩 실행으로 막히거나 생각 정도가 바뀌어, 어디서 돌렸느냐에 따라 답이 달라진다.
+# ANTHROPIC_API_KEY도 뺀다. .env에 있으면 python -m agent가 읽어 들이고, CLI가 대회 계정 대신 그 키로 부른다
+CLAUDE_ENV_KEEP = frozenset(
+    {"CLAUDE_CLI", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"}
+)
+
+
+def claude_env() -> dict[str, str]:
+    """claude -p에 넘길 환경 변수. 실행 파일, 인증, 로그인 위치 말고는 CLAUDE로 시작하는 값을 뺀다."""
+    return {
+        name: value
+        for name, value in os.environ.items()
+        if name in CLAUDE_ENV_KEEP
+        or not (name.startswith("CLAUDE") or name == "ANTHROPIC_API_KEY")
+    }
+
+
 def claude_reply(model: str, instruction: str, text: str) -> tuple[str, int]:
     """대회 계정의 Claude Code를 헤드리스로 한 번 부르고 (답 문자열, 쓴 토큰 수)를 돌려준다.
 
-    도구와 MCP를 끄고 빈 폴더에서 돌려서, 저장소의 CLAUDE.md나 설정이 끼어들지 않는다.
+    도구와 MCP를 끄고 빈 폴더에서 돌려서, 저장소의 CLAUDE.md나 설정이 끼어들지 않는다. 바깥 세션의 환경 변수도
+    넘기지 않는다(claude_env).
     지시문은 파일로, 문구는 표준 입력으로 넘긴다. 인증은 로그인한 계정이나 CLAUDE_CODE_OAUTH_TOKEN이다.
     재시도는 CLI가 하고, 여기서는 시간 상한만 지킨다.
     """
     command = claude_command()
-    # 바깥 Claude Code 세션 안에서 실행해도 중첩 실행으로 막히지 않게 한다
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
     with tempfile.TemporaryDirectory(prefix="claude-call-") as folder:
         prompt_file = Path(folder) / "instruction.txt"
         prompt_file.write_text(instruction, encoding="utf-8")
@@ -339,7 +358,7 @@ def claude_reply(model: str, instruction: str, text: str) -> tuple[str, int]:
                 input=text.encode("utf-8"),
                 capture_output=True,
                 cwd=folder,
-                env=env,
+                env=claude_env(),
                 timeout=CALL_BUDGET_SECONDS,
                 check=False,
             )

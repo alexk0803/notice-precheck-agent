@@ -1,4 +1,4 @@
-"""LLM 호출 방식 넷. 실제 Groq는 부르지 않고 가짜 서버, 저장된 응답, 일부러 낸 실패로 시험한다."""
+"""LLM 호출 방식 넷. 실제 Groq와 Claude는 부르지 않고 가짜 서버, 저장된 응답, 일부러 낸 실패로 시험한다."""
 
 import json
 import threading
@@ -6,17 +6,24 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
-from stub_llm import claim, findings_of, groq_body, install_fake_groq
+from stub_llm import (
+    claim,
+    claude_answer,
+    findings_of,
+    install_fake_claude,
+    install_fake_groq,
+)
 
 from agent import LlmClient, check_bundle, load_bundle, make_llm
 from agent import llm as llm_module
-from agent.llm import LIMIT_MESSAGE, MODEL, recording_key
+from agent.llm import LIMIT_MESSAGE, PROVIDERS, recording_key
 
 DEV = Path(__file__).resolve().parent.parent / "goldset" / "dev"
 POPEYE = load_bundle(DEV / "dev-sale-popeye.json")
 POPEYE_CLAIM = claim("あなただけのセール", "わんわんポップアイ", 30, "30%OFF")
+GROQ_MODEL = PROVIDERS["groq"]
 GOOD_REPLY = {
-    "model": MODEL,
+    "model": GROQ_MODEL,
     "choices": [
         {
             "message": {
@@ -26,11 +33,16 @@ GOOD_REPLY = {
     ],
     "usage": {"total_tokens": 321},
 }
-EMPTY_REPLY = {"model": MODEL, "choices": [{"message": {"content": ""}}]}
+EMPTY_REPLY = {"model": GROQ_MODEL, "choices": [{"message": {"content": ""}}]}
 
 
 def discount_status(report):
     return [f.status for f in findings_of(report, "discount")]
+
+
+def groq(mode, responses_dir=None, record=False):
+    """LLM_PROVIDER=groq로 만든 것과 같은 호출 객체. 기본 공급자는 claude다."""
+    return LlmClient(mode, responses_dir, record, "groq", GROQ_MODEL)
 
 
 @pytest.fixture
@@ -111,7 +123,7 @@ CALL_CASES = [
 def test_live_call_failure_never_releases(fake_groq, steps, want, requests, wait_count):
     script, received, waits = fake_groq
     script[:] = steps
-    report = check_bundle(POPEYE, LlmClient("live"))
+    report = check_bundle(POPEYE, groq("live"))
     assert discount_status(report) == [want]
     assert report.verdict == "blocked"
     assert len(received) == requests
@@ -124,15 +136,15 @@ def test_live_call_failure_never_releases(fake_groq, steps, want, requests, wait
 def test_live_sends_notice_to_configured_model(fake_groq):
     script, received, _ = fake_groq
     script[:] = [(200, {}, GOOD_REPLY)]
-    check_bundle(POPEYE, LlmClient("live"))
+    check_bundle(POPEYE, groq("live"))
     [body] = received
-    assert body["model"] == MODEL
+    assert body["model"] == GROQ_MODEL
     assert body["messages"][1]["content"] == POPEYE["wording"]["notice"]["ja"]
 
 
 def test_missing_key_is_unverifiable(monkeypatch):
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
-    report = check_bundle(POPEYE, LlmClient("live"))
+    report = check_bundle(POPEYE, groq("live"))
     assert discount_status(report) == ["unverifiable"]
     assert report.verdict == "blocked"
 
@@ -140,7 +152,7 @@ def test_missing_key_is_unverifiable(monkeypatch):
 def test_recorded_replays_what_live_recorded(fake_groq, tmp_path):
     script, received, _ = fake_groq
     script[:] = [(200, {}, GOOD_REPLY)]
-    live = check_bundle(POPEYE, LlmClient("live", tmp_path, record=True))
+    live = check_bundle(POPEYE, groq("live", tmp_path, record=True))
     [saved] = tmp_path.glob("*.json")
     assert set(json.loads(saved.read_text(encoding="utf-8"))) == {
         "model",
@@ -150,7 +162,7 @@ def test_recorded_replays_what_live_recorded(fake_groq, tmp_path):
         "total_tokens",
     }
 
-    replayed = check_bundle(POPEYE, LlmClient("recorded", tmp_path))
+    replayed = check_bundle(POPEYE, groq("recorded", tmp_path))
     assert len(received) == 1
     assert replayed.findings == live.findings
     assert replayed.verdict == "blocked"
@@ -165,7 +177,7 @@ def test_recorded_without_recording_is_unverifiable(tmp_path):
 
 def test_recording_key_changes_with_instruction():
     text = POPEYE["wording"]["notice"]["ja"]
-    assert recording_key(MODEL, "a", text) != recording_key(MODEL, "b", text)
+    assert recording_key(GROQ_MODEL, "a", text) != recording_key(GROQ_MODEL, "b", text)
 
 
 @pytest.mark.parametrize("failure", ["error", "timeout", "broken_json"])
@@ -214,21 +226,21 @@ def discount_reasons(report):
 
 
 def test_recorded_or_live_replays_saved_wording_and_calls_on_new(monkeypatch):
-    groq = install_fake_groq(monkeypatch, (200, {}, groq_body([CLAIM_35])))
+    claude = install_fake_claude(monkeypatch, claude_answer([CLAIM_35]))
     llm = LlmClient("recorded_or_live", DEV / "responses")
 
     saved = check_bundle(POPEYE, llm)
     assert discount_reasons(saved) == ["공지는 30%, 설정은 10%"]
-    assert groq.requests == [] and llm.live_calls == 0
+    assert claude.requests == [] and llm.live_calls == 0
 
     new = check_bundle(POPEYE_35, llm)
     assert discount_reasons(new) == ["공지는 35%, 설정은 10%"]
-    assert len(groq.requests) == 1 and llm.live_calls == 1
-    assert (new.llm.calls, new.llm.total_tokens) == (1, 321)
+    assert len(claude.requests) == 1 and llm.live_calls == 1
+    assert (new.llm.calls, new.llm.total_tokens) == (1, 1234)
 
 
 def test_live_limit_stops_new_wording_but_not_replay(monkeypatch):
-    groq = install_fake_groq(monkeypatch, (200, {}, groq_body([CLAIM_35])))
+    claude = install_fake_claude(monkeypatch, claude_answer([CLAIM_35]))
     llm = LlmClient("recorded_or_live", DEV / "responses", live_limit=1)
     check_bundle(POPEYE_35, llm)
 
@@ -237,7 +249,7 @@ def test_live_limit_stops_new_wording_but_not_replay(monkeypatch):
     assert limited.verdict == "blocked"
     [reason] = discount_reasons(limited)
     assert reason.startswith(LIMIT_MESSAGE)
-    assert len(groq.requests) == 1 and llm.live_calls == 1
+    assert len(claude.requests) == 1 and llm.live_calls == 1
 
     assert discount_status(check_bundle(POPEYE, llm)) == ["critical"]
 
@@ -268,7 +280,7 @@ def test_fake_calls_count_toward_live_limit(monkeypatch, tmp_path):
 )
 def test_groq_daily_limit_is_told_apart(monkeypatch, steps, reason):
     install_fake_groq(monkeypatch, *steps)
-    report = check_bundle(POPEYE, LlmClient("live"))
+    report = check_bundle(POPEYE, groq("live"))
     assert discount_reasons(report) == [reason]
     assert report.verdict == "blocked"
 

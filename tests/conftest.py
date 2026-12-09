@@ -1,0 +1,12 @@
+"""모든 시험에 걸리는 안전장치."""
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def no_real_claude(monkeypatch, tmp_path):
+    """기본 공급자가 claude라서, 가짜를 끼우지 않은 시험이 실제 claude를 띄우지 않게 없는 실행 파일을 가리킨다.
+
+    부르면 연결 실패(확인 불가)로 끝나고 돈이나 한도를 쓰지 않는다. 가짜 claude를 쓰는 시험은 CLAUDE_CLI를 다시 정한다.
+    """
+    monkeypatch.setenv("CLAUDE_CLI", str(tmp_path / "no-real-claude-in-tests"))

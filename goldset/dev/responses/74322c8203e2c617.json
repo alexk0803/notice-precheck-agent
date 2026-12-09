@@ -1,5 +1,5 @@
 {
-  "model": "openai/gpt-oss-120b",
+  "model": "claude-sonnet-5-5",
   "instruction_sha256": "b5c6ca60e3c46169359cbde3b21287a16ce5d5401df90d0c479fd8c2e8f8638e",
   "text": "「週末セール」で「にこにこランプ」が10%OFF！さらに2個目は50%OFF！",
   "response": {
@@ -8,15 +8,15 @@
         "target": "にこにこランプ",
         "sale_type": "週末セール",
         "discount_pct": 10,
-        "evidence": "「週末セール」で「にこにこランプ」が10%OFF！"
+        "evidence": "「週末セール」で「にこにこランプ」が10%OFF"
       },
       {
         "target": "にこにこランプ",
-        "sale_type": null,
+        "sale_type": "週末セール",
         "discount_pct": 50,
-        "evidence": "さらに2個目は50%OFF！"
+        "evidence": "さらに2個目は50%OFF"
       }
     ]
   },
-  "total_tokens": 509
+  "total_tokens": 1412
 }

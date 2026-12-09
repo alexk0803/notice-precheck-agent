@@ -1,5 +1,5 @@
 {
-  "model": "openai/gpt-oss-120b",
+  "model": "claude-sonnet-5-5",
   "instruction_sha256": "b5c6ca60e3c46169359cbde3b21287a16ce5d5401df90d0c479fd8c2e8f8638e",
   "text": "「秋のセール」で「もみじクッキー」が3割引！",
   "response": {
@@ -12,5 +12,5 @@
       }
     ]
   },
-  "total_tokens": 375
+  "total_tokens": 927
 }
