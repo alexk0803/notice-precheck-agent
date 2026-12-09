@@ -35,6 +35,7 @@ INSTRUCTIONS = {lang: instruction(name) for lang, name in LANGUAGE_NAME.items()}
 MARKER = re.compile(r"[%割]|OFF|할인|세일")
 RATE = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(%|割)")
 QUOTES = "「」『』\"' "
+BRACKETED = re.compile(r"「([^」]*)」|『([^』]*)』")
 
 
 def nfkc(text: str) -> str:
@@ -91,7 +92,7 @@ def check_discount(bundle: dict, llm: LlmClient) -> list[Finding]:
 
     groups: dict[tuple[str, str], list[dict]] = {}
     for claim in claims:
-        claim = fill_unnamed(claim, rows)
+        claim = fill_unnamed(link_names(claim, rows), rows)
         key = sale_key(claim.get("target"), claim.get("sale_type"))
         groups.setdefault(key, []).append(claim)
     findings = [
@@ -123,6 +124,24 @@ def parse_claims(reply: dict) -> list[dict]:
     if not isinstance(claims, list) or not all(isinstance(c, dict) for c in claims):
         raise LlmError("모델 응답에 claims 목록이 없음")
     return claims
+
+
+def link_names(claim: dict, rows: dict) -> dict:
+    """설정에 없는 이름이 괄호 한 쌍을 품고 그 안 이름이 설정에 있으면 안 이름으로 바꾼다.
+
+    공지가 "ガチャ「X」"라고 쓰면 모델이 종류까지 붙여 돌려준다. 포함 관계로는 잇지 않는다.
+    "XDX"를 설정의 "X"와 이어 틀린 일치를 내면 안 된다.
+    """
+    linked = dict(claim)
+    for i, field in enumerate(("target", "sale_type")):
+        configured = {key[i] for key in rows}
+        name = claim.get(field)
+        if not isinstance(name, str) or squash(clean(name)) in configured:
+            continue
+        segments = BRACKETED.findall(name)
+        if len(segments) == 1 and squash("".join(segments[0])) in configured:
+            linked[field] = "".join(segments[0])
+    return linked
 
 
 def fill_unnamed(claim: dict, rows: dict) -> dict:
