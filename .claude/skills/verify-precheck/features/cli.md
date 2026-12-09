@@ -23,7 +23,7 @@ Preconditions:
   - `critical@compare discount: 공지는 30%, 설정은 10%`
   - `match@compare weekday`
   - `critical@compare weekday: 2026-12-25은 금요일인데 목요일로 적힘`
-- **호출 실패 단계.** `app.py cli goldset/dev/dev-sale-popeye.json --mode fake --fake timeout`. `unverifiable@call discount: 모델 응답 시간 초과`가 나온다.
+- **호출 실패 단계.** `app.py cli goldset/dev/dev-sale-popeye.json --mode fake --fake timeout`. `unverifiable@call discount: 모델 응답 시간 초과 (50초 안에 답이 없음)`가 나온다.
 - **잘못된 입력.** `app.py cli goldset/dev/없는-묶음.json`. 종료 코드 2가 나오고, `.log`의 stderr에 이유가 있다.
 - **증거.** `.verify/evidence/cli-<시각>/<묶음>.json`(리포트)과 `<묶음>.log`(명령, 종료 코드, stderr)를 남긴다. 판정은 JSON의 `verdict`와 `findings[].stage`로 인용한다.
 

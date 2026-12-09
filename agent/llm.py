@@ -3,7 +3,11 @@
 - live: LLM_PROVIDER(groq, claude)의 모델을 실제로 부른다. record=True면 응답을 묶음 폴더의
   responses/에 저장한다.
 - recorded: 저장된 응답을 재생한다.
+- recorded_or_live: 저장된 응답이 있으면 재생하고, 없으면 live처럼 실제로 부른다. 데모가 쓴다.
 - fake: 환경 변수 LLM_FAKE(error, timeout, broken_json)가 고른 실패를 일부러 낸다.
+
+저장된 응답을 재생하지 않은 호출(live, recorded_or_live의 실제 호출, fake)은 live_calls로 세고,
+live_limit을 넘으면 부르지 않는다. 화면이 접속마다 남은 횟수를 넘긴다.
 
 어느 방식이든 실패는 LlmError로 올린다. 검사는 이것을 확인 불가로 바꾼다.
 """
@@ -27,7 +31,7 @@ from pathlib import Path
 PROVIDERS = {"groq": "openai/gpt-oss-120b", "claude": "claude-haiku-5-5"}
 MODEL = PROVIDERS["groq"]
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
-MODES = ("live", "recorded", "fake")
+MODES = ("live", "recorded", "recorded_or_live", "fake")
 FAKE_FAILURES = ("error", "timeout", "broken_json")
 
 # 호출 한 건에 쓰는 시간 상한(초). 묶음 하나를 1분 안에 끝내야 한다(NFR-04)
@@ -36,10 +40,12 @@ CALL_BUDGET_SECONDS = 50
 RETRY_STATUSES = (500, 502, 503, 504)
 BACKOFF_SECONDS = (1, 2, 4, 8)
 # 한도 초과(429)는 retry-after만큼 기다린다. 12/8 실측: Groq 무료의 분당 8,000토큰은 쓴 만큼 몇 초 만에
-# 다시 채워진다. 하루 한도에 걸리면 retry-after가 시간 상한보다 길어서 바로 확인 불가가 된다
+# 다시 채워진다. 하루 한도에 걸리면 retry-after가 시간 상한보다 길어서, 기다리지 않고 LimitReached를 올린다
 # 12/8 실측: 성공 응답은 1초 안팎이다. 다시 보낼 때 남은 시간이 이보다 적으면 보내지 않는다
 MIN_ATTEMPT_SECONDS = 5
 USER_AGENT = "notice-precheck-agent"
+# 실제 호출 상한(접속마다 횟수, Groq 하루 한도)에 닿았을 때 화면과 카드 이유에 쓰는 말
+LIMIT_MESSAGE = "오늘 실제 호출 한도를 다 썼어요"
 
 
 class LlmError(Exception):
@@ -50,6 +56,10 @@ class RecordingNotFound(LlmError):
     """recorded 방식에서 이 호출의 저장된 응답이 없다."""
 
 
+class LimitReached(LlmError):
+    """실제 호출 상한에 닿아 부르지 않았다. 이유는 LIMIT_MESSAGE로 시작한다."""
+
+
 def recording_key(model: str, instruction: str, text: str) -> str:
     """저장된 응답의 파일 이름. (모델, 지시문, 문구) 중 하나라도 바뀌면 달라진다."""
     joined = f"{model}\n{instruction}\n{text}"
@@ -58,40 +68,68 @@ def recording_key(model: str, instruction: str, text: str) -> str:
 
 @dataclass
 class LlmClient:
-    """check_bundle에 넘기는 호출 객체. calls와 total_tokens는 지금까지의 누계다."""
+    """check_bundle에 넘기는 호출 객체. calls, live_calls, total_tokens는 지금까지의 누계다.
+
+    calls는 재생까지 센 호출 수, live_calls는 재생하지 않고 부른 수다. live_limit이 있으면
+    live_calls가 거기에 닿은 뒤로는 부르지 않고 LimitReached를 올린다.
+    """
 
     mode: str
     responses_dir: Path | None = None
     record: bool = False
     provider: str = "groq"
     model: str = MODEL
+    live_limit: int | None = None
     calls: int = 0
+    live_calls: int = 0
     total_tokens: int = 0
+
+    @property
+    def can_call_live(self) -> bool:
+        """저장된 응답 말고 실제로(fake면 가짜로) 부를 수 있는 방식인지."""
+        return self.mode != "recorded"
 
     def extract(self, instruction: str, text: str) -> dict:
         """지시문과 문구를 보내고 JSON 객체 응답을 돌려준다."""
         self.calls += 1
         if self.mode == "recorded":
             response, tokens = self._replay(instruction, text)
-        else:
-            live = {"groq": groq_reply, "claude": claude_reply}[self.provider]
+        elif self.mode == "recorded_or_live":
             try:
-                reply, tokens = (
-                    live(self.model, instruction, text)
-                    if self.mode == "live"
-                    else fake_reply()
-                )
-            except TimeoutError as error:
-                raise LlmError("모델 응답 시간 초과") from error
-            except OSError as error:
-                raise LlmError(f"모델 연결 실패: {error}") from error
-            except ValueError as error:
-                raise LlmError("모델 응답을 읽을 수 없음") from error
-            response = parse_reply(reply)
-            if self.record:
-                self._save(instruction, text, response, tokens)
+                response, tokens = self._replay(instruction, text)
+            except RecordingNotFound:
+                response, tokens = self._call(instruction, text)
+        else:
+            response, tokens = self._call(instruction, text)
         self.total_tokens += tokens
         return response
+
+    def _call(self, instruction: str, text: str) -> tuple[dict, int]:
+        """저장된 응답 없이 부른다. fake면 가짜 실패를, 아니면 LLM_PROVIDER의 모델을 부른다."""
+        if self.live_limit is not None and self.live_calls >= self.live_limit:
+            raise LimitReached(
+                f"{LIMIT_MESSAGE} (이 접속에서 쓸 수 있는 실제 호출을 다 씀)"
+            )
+        self.live_calls += 1
+        live = {"groq": groq_reply, "claude": claude_reply}[self.provider]
+        try:
+            reply, tokens = (
+                fake_reply()
+                if self.mode == "fake"
+                else live(self.model, instruction, text)
+            )
+        except TimeoutError as error:
+            raise LlmError(
+                f"모델 응답 시간 초과 ({CALL_BUDGET_SECONDS}초 안에 답이 없음)"
+            ) from error
+        except OSError as error:
+            raise LlmError(f"모델 연결 실패: {error}") from error
+        except ValueError as error:
+            raise LlmError("모델 응답을 읽을 수 없음") from error
+        response = parse_reply(reply)
+        if self.record:
+            self._save(instruction, text, response, tokens)
+        return response, tokens
 
     def _path(self, instruction: str, text: str) -> Path:
         key = recording_key(self.model, instruction, text)
@@ -102,7 +140,10 @@ class LlmClient:
             raise RecordingNotFound("저장된 응답 폴더가 정해지지 않음")
         path = self._path(instruction, text)
         if not path.exists():
-            raise RecordingNotFound(f"저장된 응답이 없음 ({path.name})")
+            raise RecordingNotFound(
+                "이 문구의 저장된 응답이 없음. 저장된 응답만 재생하는 방식이라 "
+                f"실제로 부르지 않았음 ({path.name})"
+            )
         saved = json.loads(path.read_text(encoding="utf-8"))
         return saved["response"], saved["total_tokens"]
 
@@ -123,10 +164,12 @@ class LlmClient:
         )
 
 
-def make_llm(responses_dir, record: bool = False) -> LlmClient:
+def make_llm(
+    responses_dir, record: bool = False, live_limit: int | None = None
+) -> LlmClient:
     """환경 변수 LLM_MODE(없으면 recorded)와 LLM_PROVIDER(없으면 groq)로 호출 객체를 만든다.
 
-    responses_dir은 묶음 폴더의 responses/다.
+    responses_dir은 묶음 폴더의 responses/다. live_limit은 재생하지 않고 부를 수 있는 횟수다.
     """
     mode = os.environ.get("LLM_MODE", "recorded")
     if mode not in MODES:
@@ -140,7 +183,9 @@ def make_llm(responses_dir, record: bool = False) -> LlmClient:
         raise ValueError(f"LLM_FAKE는 {', '.join(FAKE_FAILURES)} 중 하나다")
     if record and mode != "live":
         raise ValueError("응답 저장은 LLM_MODE=live에서만 한다")
-    return LlmClient(mode, Path(responses_dir), record, provider, PROVIDERS[provider])
+    return LlmClient(
+        mode, Path(responses_dir), record, provider, PROVIDERS[provider], live_limit
+    )
 
 
 def parse_reply(reply: str) -> dict:
@@ -205,7 +250,7 @@ def groq_reply(model: str, instruction: str, text: str) -> tuple[str, int]:
     """Groq에 한 번 묻고 (답 문자열, 쓴 토큰 수)를 돌려준다. 재시도와 시간 상한을 지킨다."""
     key = os.environ.get("GROQ_API_KEY")
     if not key:
-        raise LlmError("GROQ_API_KEY가 없음")
+        raise LlmError("실제 호출 키 GROQ_API_KEY가 없음")
     body = {
         "model": model,
         "messages": [
@@ -227,6 +272,11 @@ def groq_reply(model: str, instruction: str, text: str) -> tuple[str, int]:
         if status == 200:
             break
         wait = retry_wait(status, headers, attempts)
+        # 분당 한도는 몇 초 만에 다시 차므로, 시간 상한보다 오래 기다리라면 하루 한도다(구현 계획서 2.2)
+        if status == 429 and wait is not None and wait > CALL_BUDGET_SECONDS:
+            raise LimitReached(
+                f"{LIMIT_MESSAGE} (Groq 하루 한도, HTTP 429, {wait:.0f}초 뒤 다시 열림)"
+            )
         if wait is None:
             raise LlmError(f"모델 호출 실패 (HTTP {status}, {attempts}회 시도)")
         if deadline - (time.monotonic() + wait) < MIN_ATTEMPT_SECONDS:

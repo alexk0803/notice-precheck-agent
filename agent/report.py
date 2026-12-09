@@ -38,6 +38,8 @@ class LlmUsage:
     model: str
     calls: int
     total_tokens: int
+    # 저장된 응답을 재생하지 않고 부른 수. recorded_or_live에서 재생과 실제 호출을 가른다
+    live_calls: int = 0
 
 
 @dataclass(frozen=True)
