@@ -1,0 +1,21 @@
+{
+  "bundle_id": "repro-2025-12-01-rarity",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[月明かりのランタン].rarity",
+          "value": "レア"
+        },
+        {
+          "ref": "item_info[月明かりのランタン].rarity",
+          "value": "ノーマル"
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2025-12-01"
+}

@@ -1,0 +1,27 @@
+{
+  "bundle_id": "repro-2025-12-01-rarity",
+  "event_name": "アイテムのレア度誤記",
+  "wording": {
+    "notice": {
+      "ja": "【アイテム紹介】\n「月明かりのランタン」のレア度はレアです。",
+      "ko": "【아이템 소개】\n「달빛 랜턴」의 레어도는 레어입니다."
+    }
+  },
+  "event_settings": {},
+  "item_info": [
+    {
+      "item_id": "item-moon-lantern",
+      "name": "月明かりのランタン",
+      "rarity": "ノーマル"
+    }
+  ],
+  "source": {
+    "date": "2025-12-01",
+    "title": "アイテムのレア度誤記"
+  },
+  "fabricated": [
+    "event_name",
+    "wording.notice",
+    "item_info"
+  ]
+}

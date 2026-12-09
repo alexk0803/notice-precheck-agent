@@ -1,0 +1,21 @@
+{
+  "bundle_id": "repro-2026-01-31-push-time",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "push[キャンペーン].start_time",
+          "value": "12:00（開催中と案内）"
+        },
+        {
+          "ref": "event_settings[キャンペーン].start_time",
+          "value": "18:00"
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2026-01-31"
+}

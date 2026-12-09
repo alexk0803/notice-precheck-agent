@@ -1,0 +1,34 @@
+{
+  "bundle_id": "repro-2026-12-01-audience",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[任命トーク].audience_condition",
+          "value": "公認モデルに任命された人"
+        },
+        {
+          "ref": "audience_summary[任命トーク].audience_condition",
+          "value": "イベント応募者全員"
+        }
+      ],
+      "severity": "critical"
+    },
+    {
+      "sides": [
+        {
+          "ref": "notice[任命トーク].audience_count",
+          "value": 30
+        },
+        {
+          "ref": "audience_summary[任命トーク].audience_count",
+          "value": 1200
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2026-12-01"
+}

@@ -1,0 +1,21 @@
+{
+  "bundle_id": "repro-2026-01-15-condition",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[特典].unlock_condition",
+          "value": "シルバーランク"
+        },
+        {
+          "ref": "event_settings[特典].unlock_condition",
+          "value": "プラチナランク"
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2026-01-15"
+}

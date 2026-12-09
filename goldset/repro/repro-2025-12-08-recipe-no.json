@@ -1,0 +1,27 @@
+{
+  "bundle_id": "repro-2025-12-08-recipe-no",
+  "event_name": "レシピ番号誤記",
+  "wording": {
+    "notice": {
+      "ja": "【新作アイテム】\n「雲のソファ」のレシピ番号は2951です。",
+      "ko": "【신규 아이템】\n「구름 소파」의 레시피 번호는 2951입니다."
+    }
+  },
+  "event_settings": {},
+  "item_info": [
+    {
+      "item_id": "item-cloud-sofa",
+      "name": "雲のソファ",
+      "recipe_no": "2591"
+    }
+  ],
+  "source": {
+    "date": "2025-12-08",
+    "title": "レシピ番号誤記"
+  },
+  "fabricated": [
+    "event_name",
+    "wording.notice",
+    "item_info"
+  ]
+}
