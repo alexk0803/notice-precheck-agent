@@ -1,0 +1,47 @@
+{
+  "bundle_id": "repro-2026-11-21-black-friday",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[わんわんベーカリー/あなただけのセール].discount_pct",
+          "value": 30
+        },
+        {
+          "ref": "event_settings[わんわんベーカリー/あなただけのセール].discount_pct",
+          "value": 40
+        }
+      ],
+      "severity": "critical"
+    },
+    {
+      "sides": [
+        {
+          "ref": "notice[わんわんベーカリー/時間帯タイムセール].discount_pct",
+          "value": 20
+        },
+        {
+          "ref": "event_settings[わんわんベーカリー/時間帯タイムセール].discount_pct",
+          "value": 30
+        }
+      ],
+      "severity": "critical"
+    },
+    {
+      "sides": [
+        {
+          "ref": "notice[わんわんポップアイ/あなただけのセール].discount_pct",
+          "value": 30
+        },
+        {
+          "ref": "event_settings[わんわんポップアイ/あなただけのセール].discount_pct",
+          "value": 10
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2026-11-21"
+}
