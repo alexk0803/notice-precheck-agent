@@ -1,4 +1,4 @@
-"""LLM 호출 방식 셋. 실제 Groq는 부르지 않고 가짜 서버, 저장된 응답, 일부러 낸 실패로 시험한다."""
+"""LLM 호출 방식 넷. 실제 Groq는 부르지 않고 가짜 서버, 저장된 응답, 일부러 낸 실패로 시험한다."""
 
 import json
 import threading
@@ -6,11 +6,11 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
-from stub_llm import claim, findings_of
+from stub_llm import claim, findings_of, groq_body, install_fake_groq
 
 from agent import LlmClient, check_bundle, load_bundle, make_llm
 from agent import llm as llm_module
-from agent.llm import MODEL, recording_key
+from agent.llm import LIMIT_MESSAGE, MODEL, recording_key
 
 DEV = Path(__file__).resolve().parent.parent / "goldset" / "dev"
 POPEYE = load_bundle(DEV / "dev-sale-popeye.json")
@@ -195,3 +195,89 @@ def test_make_llm_rejects_bad_settings(monkeypatch, tmp_path, env, record):
         monkeypatch.setenv(key, value)
     with pytest.raises(ValueError):
         make_llm(tmp_path, record=record)
+
+
+POPEYE_35 = {
+    **POPEYE,
+    "wording": {
+        "notice": {
+            "ja": POPEYE["wording"]["notice"]["ja"].replace("30%OFF", "35%OFF"),
+            "ko": "-",
+        }
+    },
+}
+CLAIM_35 = claim("あなただけのセール", "わんわんポップアイ", 35, "35%OFF")
+
+
+def discount_reasons(report):
+    return [f.reason for f in findings_of(report, "discount")]
+
+
+def test_recorded_or_live_replays_saved_wording_and_calls_on_new(monkeypatch):
+    groq = install_fake_groq(monkeypatch, (200, {}, groq_body([CLAIM_35])))
+    llm = LlmClient("recorded_or_live", DEV / "responses")
+
+    saved = check_bundle(POPEYE, llm)
+    assert discount_reasons(saved) == ["공지는 30%, 설정은 10%"]
+    assert groq.requests == [] and llm.live_calls == 0
+
+    new = check_bundle(POPEYE_35, llm)
+    assert discount_reasons(new) == ["공지는 35%, 설정은 10%"]
+    assert len(groq.requests) == 1 and llm.live_calls == 1
+    assert (new.llm.calls, new.llm.total_tokens) == (1, 321)
+
+
+def test_live_limit_stops_new_wording_but_not_replay(monkeypatch):
+    groq = install_fake_groq(monkeypatch, (200, {}, groq_body([CLAIM_35])))
+    llm = LlmClient("recorded_or_live", DEV / "responses", live_limit=1)
+    check_bundle(POPEYE_35, llm)
+
+    limited = check_bundle(POPEYE_35, llm)
+    assert discount_status(limited) == ["unverifiable"]
+    assert limited.verdict == "blocked"
+    [reason] = discount_reasons(limited)
+    assert reason.startswith(LIMIT_MESSAGE)
+    assert len(groq.requests) == 1 and llm.live_calls == 1
+
+    assert discount_status(check_bundle(POPEYE, llm)) == ["critical"]
+
+
+def test_fake_calls_count_toward_live_limit(monkeypatch, tmp_path):
+    monkeypatch.setenv("LLM_MODE", "fake")
+    llm = make_llm(tmp_path, live_limit=1)
+    [first] = discount_reasons(check_bundle(POPEYE, llm))
+    [second] = discount_reasons(check_bundle(POPEYE, llm))
+    assert first == "모델 호출 실패 (가짜 HTTP 503)"
+    assert second.startswith(LIMIT_MESSAGE)
+
+
+@pytest.mark.parametrize(
+    ("steps", "reason"),
+    [
+        (
+            [(429, {"retry-after": "3600"}, None)],
+            f"{LIMIT_MESSAGE} (Groq 하루 한도, HTTP 429, 3600초 뒤 다시 열림)",
+        ),
+        (
+            [(429, {"retry-after": "46"}, None)],
+            "시간 상한 안에 다시 보낼 수 없음 (마지막 HTTP 429, 1회 시도)",
+        ),
+        ([(503, {}, None)], "모델 호출 실패 (HTTP 503, 5회 시도)"),
+    ],
+    ids=["하루 한도", "분당 한도가 시간 상한에 걸림", "계속 503"],
+)
+def test_groq_daily_limit_is_told_apart(monkeypatch, steps, reason):
+    install_fake_groq(monkeypatch, *steps)
+    report = check_bundle(POPEYE, LlmClient("live"))
+    assert discount_reasons(report) == [reason]
+    assert report.verdict == "blocked"
+
+
+def test_make_llm_accepts_recorded_or_live(monkeypatch, tmp_path):
+    monkeypatch.setenv("LLM_MODE", "recorded_or_live")
+    llm = make_llm(tmp_path, live_limit=5)
+    assert (llm.mode, llm.live_limit, llm.can_call_live) == (
+        "recorded_or_live",
+        5,
+        True,
+    )

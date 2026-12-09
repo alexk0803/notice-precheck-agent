@@ -1,5 +1,7 @@
 """시험에서 check_bundle에 넘기는 가짜 LLM."""
 
+import json
+
 
 class StubLlm:
     """정해 둔 응답을 돌려준다. 예외를 넣으면 그것을 올리고, None이면 불리는 것 자체를 실패로 본다."""
@@ -81,3 +83,42 @@ def findings_of(report, check):
 
 def pair(finding):
     return {(side.ref, side.value) for side in finding.sides}
+
+
+def groq_body(claims, tokens=321) -> dict:
+    """Groq가 200으로 돌려주는 본문. 답은 {"claims": claims}다."""
+    content = json.dumps({"claims": claims}, ensure_ascii=False)
+    return {
+        "choices": [{"message": {"content": content}}],
+        "usage": {"total_tokens": tokens},
+    }
+
+
+class FakeGroq:
+    """agent.llm.post_json 자리에 끼우는 가짜 Groq. 네트워크로 나가지 않는다.
+
+    steps는 (상태, 헤더, 본문)의 목록이다. 차례대로 내고, 마지막 것은 계속 반복한다.
+    """
+
+    def __init__(self, *steps):
+        self.steps = list(steps)
+        self.requests = []
+
+    def __call__(self, url, headers, body, timeout):
+        self.requests.append(body)
+        return self.steps.pop(0) if len(self.steps) > 1 else self.steps[0]
+
+
+def install_fake_groq(monkeypatch, *steps) -> FakeGroq:
+    """실제 Groq 대신 FakeGroq가 답하게 한다. 진짜 연결은 시험을 실패시킨다."""
+    from agent import llm
+
+    def no_network(*args, **kwargs):
+        raise AssertionError("시험에서 네트워크로 나가면 안 된다")
+
+    fake = FakeGroq(*steps)
+    monkeypatch.setattr(llm, "post_json", fake)
+    monkeypatch.setattr(llm.urllib.request, "urlopen", no_network)
+    monkeypatch.setattr(llm.time, "sleep", lambda seconds: None)
+    monkeypatch.setenv("GROQ_API_KEY", "fake-key-for-tests")
+    return fake
