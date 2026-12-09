@@ -59,6 +59,22 @@ def bundle(notice, sales=(), period=None, lang=None, **docs):
     return made
 
 
+def item_bundle(item_info, prices=(), items=(), sales=()):
+    """설정과 아이템 정보를 대조하는 시험용 묶음. prices는 (item_id, 판매가), items는 (item_id, 레플리카 허용)의 목록이다."""
+    made = bundle("新アイテム登場", sales=sales)
+    if prices:
+        made["event_settings"]["prices"] = [
+            {"item_id": item_id, "price": price} for item_id, price in prices
+        ]
+    if items:
+        made["event_settings"]["items"] = [
+            {"item_id": item_id, "replica_allowed": allowed}
+            for item_id, allowed in items
+        ]
+    made["item_info"] = list(item_info)
+    return made
+
+
 def findings_of(report, check):
     return [f for f in report.findings if f.check == check]
 
