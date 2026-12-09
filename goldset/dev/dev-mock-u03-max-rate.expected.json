@@ -1,0 +1,9 @@
+{
+  "bundle_id": "dev-mock-u03-max-rate",
+  "verdict": "blocked",
+  "mismatches": [],
+  "missing": [
+    "notice[すいか柄のうきわ/サマーセール].discount_pct",
+    "notice[ひまわりの麦わら帽子/サマーセール].discount_pct"
+  ]
+}

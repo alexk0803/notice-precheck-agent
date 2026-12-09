@@ -1,0 +1,21 @@
+{
+  "bundle_id": "dev-mock-r12-schedule",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[常設ガチャ].schedule",
+          "value": "2027-03-15T15:00:00+09:00"
+        },
+        {
+          "ref": "event_settings[常設ガチャ].schedule",
+          "value": "2027-04-15T15:00:00+09:00"
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2026-03-04"
+}

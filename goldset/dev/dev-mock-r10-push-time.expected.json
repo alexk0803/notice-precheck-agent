@@ -1,0 +1,21 @@
+{
+  "bundle_id": "dev-mock-r10-push-time",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "push[ほたる夜市].start_time",
+          "value": "12:00"
+        },
+        {
+          "ref": "event_settings[ほたる夜市].start_time",
+          "value": "18:00"
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2026-01-31"
+}

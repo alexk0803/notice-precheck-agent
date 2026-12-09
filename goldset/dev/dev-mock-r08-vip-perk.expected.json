@@ -1,0 +1,21 @@
+{
+  "bundle_id": "dev-mock-r08-vip-perk",
+  "verdict": "releasable",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[VIP特典].privilege",
+          "value": "限定アバターフレーム／専用ラウンジへの入室"
+        },
+        {
+          "ref": "previous_notice[VIP特典].privilege",
+          "value": "限定アバターフレーム／ログインボーナス2倍／専用ラウンジへの入室"
+        }
+      ],
+      "severity": "warning"
+    }
+  ],
+  "missing": [],
+  "case": "2026-02-02"
+}

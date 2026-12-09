@@ -1,0 +1,8 @@
+{
+  "bundle_id": "dev-mock-u02-no-rarity",
+  "verdict": "blocked",
+  "mismatches": [],
+  "missing": [
+    "item_info[ほたるびのペンダント].rarity"
+  ]
+}

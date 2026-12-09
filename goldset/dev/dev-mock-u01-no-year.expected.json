@@ -1,0 +1,9 @@
+{
+  "bundle_id": "dev-mock-u01-no-year",
+  "verdict": "blocked",
+  "mismatches": [],
+  "missing": [
+    "notice[開催期間].start_date",
+    "notice[開催期間].end_date"
+  ]
+}

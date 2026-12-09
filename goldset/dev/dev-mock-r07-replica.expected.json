@@ -1,0 +1,21 @@
+{
+  "bundle_id": "dev-mock-r07-replica",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "event_settings[しずくの和傘].replica_eligible",
+          "value": true
+        },
+        {
+          "ref": "item_info[しずくの和傘].replica_eligible",
+          "value": false
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2026-09-10"
+}

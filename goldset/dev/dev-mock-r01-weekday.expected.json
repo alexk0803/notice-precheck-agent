@@ -1,0 +1,21 @@
+{
+  "bundle_id": "dev-mock-r01-weekday",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[開催期間].start_weekday",
+          "value": "水"
+        },
+        {
+          "ref": "notice[開催期間].start_date",
+          "value": "2027-03-04"
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2026-01-01"
+}

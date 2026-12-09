@@ -1,0 +1,19 @@
+{
+  "bundle_id": "dev-mock-n10-vip-audience",
+  "event_name": "VIP特典のご案内",
+  "wording": {
+    "notice": {
+      "ja": "【VIP特典のご案内】\nこのお知らせはVIP会員の方にお送りしています。\n■VIP特典\n・毎月の限定スタンプ\n・イベントへの先行参加\n・ルーム装飾枠＋１０",
+      "ko": "【VIP 특전 안내】\n이 안내는 VIP 회원분께 보내 드리고 있습니다.\n■VIP 특전\n・매달 한정 스탬프\n・이벤트 선행 참가\n・룸 장식 칸 ＋１０"
+    }
+  },
+  "event_settings": {},
+  "previous_notice": {
+    "ja": "VIP特典\n1. 毎月の限定スタンプ\n2. イベントへの先行参加\n3. ルーム装飾枠+10",
+    "ko": "VIP 특전\n1. 매달 한정 스탬프\n2. 이벤트 선행 참가\n3. 룸 장식 칸 +10"
+  },
+  "audience_summary": {
+    "condition": "VIP会員",
+    "count": 3400
+  }
+}
