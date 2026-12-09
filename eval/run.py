@@ -123,7 +123,9 @@ def render_result(
 ) -> str:
     total = len(scores)
     caught = sum(score.as_expected for score in scores)
-    times = [score.elapsed_seconds for score in scores if score.elapsed_seconds is not None]
+    times = [
+        score.elapsed_seconds for score in scores if score.elapsed_seconds is not None
+    ]
     within_minute = sum(seconds <= 60 for seconds in times)
     time_summary = f"{within_minute}/{len(times)}" if times and not fake else "미측정"
     commit = subprocess.run(
