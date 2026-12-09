@@ -44,13 +44,15 @@ app.py drive --port 8610 ko-winter-sale ja-discount
 
 고친 기능을 [기능 지도](features/README.md)에서 찾고, 그 기능 파일에 적힌 장면을 **모두** 돌린다. 장면이 실패하면 남은 장면을 계속 돌리고, `<장면>-error.png`와 `.txt`에 멈춘 때의 화면을 남긴다.
 
-**장면 파일.** `{"about": 설명, "mode": "recorded" 또는 "fake", "steps": [[동작, 인자...], ...]}`. mode는 그 장면이 도는 앱의 호출 방식이다. 동작은 아래 여덟 가지다.
+**장면 파일.** `{"about": 설명, "mode": "recorded" 또는 "fake", "steps": [[동작, 인자...], ...]}`. mode는 그 장면이 도는 앱의 호출 방식이다. 동작은 아래 열 가지다.
 
 | 동작 | 인자 | 하는 일 |
 | --- | --- | --- |
 | `pick` | 묶음 id | 샘플 고르기 |
 | `check` | | 검수를 누르고 앱이 다시 그려질 때까지 기다리기 |
 | `set_discount` | 아이템 이름, 할인율 | 설정의 할인율 칸 바꾸기 |
+| `set_price` | 아이템 이름, 판매가 | 설정의 `<아이템> 판매가` 칸 바꾸기 |
+| `set_replica` | 아이템 이름, `true`·`false` | 설정의 `<아이템> 레플리카 허용` 상자를 그 값이 되게 누르기 |
 | `edit_notice` | 바꿀 글, 새 글 | 공지 칸의 글 바꾸기 |
 | `fill` | 이름표, 글 | 한 줄 입력 칸(`기각 사유`, `해제 사유`, `담당자`)에 글을 넣고 Enter로 넘기기 |
 | `click_text` | 글자 | 그 글자가 든 버튼, 접힌 칸, 탭 누르기 |
@@ -65,7 +67,7 @@ app.py drive --port 8610 ko-winter-sale ja-discount
 
 - `server.log`
 - `launch/first-screen-1-first.png`, `.txt`
-- `scenes/<장면>-<이름>.png`, `.txt`. 화면 글자 뒤에 `--- 입력 칸 ---` 아래로 고른 샘플, 문구, 할인율 값이 붙는다.
+- `scenes/<장면>-<이름>.png`, `.txt`. 화면 글자 뒤에 `--- 입력 칸 ---` 아래로 고른 샘플, 문구, 설정 값(체크 상자는 `true`·`false`)이 붙는다.
 
 CLI 증거는 `app.py cli <묶음 파일> [--mode fake]`가 `.verify/evidence/cli-<시각>/`에 남긴다. `<묶음>.json`은 리포트이고, `<묶음>.log`는 명령, 종료 코드, stderr다. 화면에는 판정마다 `status@stage`와 이유가 찍힌다.
 
