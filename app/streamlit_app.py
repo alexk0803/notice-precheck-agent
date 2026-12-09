@@ -144,7 +144,7 @@ def intake(samples: dict[str, dict], expected: dict[str, dict]) -> dict:
     )
     bundle = samples[bundle_id]
 
-    st.subheader("문구")
+    st.subheader("문구", anchor=False)
     wording = {}
     for doc in WORDING_DOCS:
         if doc in bundle["wording"]:
@@ -160,7 +160,7 @@ def intake(samples: dict[str, dict], expected: dict[str, dict]) -> dict:
                 translation = bundle["wording"][doc]["ko"]
                 st.caption("번역: " + translation.replace("\n", "  \n"))
 
-    st.subheader("설정")
+    st.subheader("설정", anchor=False)
     settings = bundle["event_settings"]
     edits = {
         field: [
@@ -217,7 +217,9 @@ def show_handling(finding):
 
 def show_report(report, previous_verdict, expected: dict | None):
     state = current_state()
-    STATE_ALERT[state](headline(state, previous_verdict, report.findings))
+    # 칸 키(verdict, card-*, flow)는 style.css가 모양을 잡을 때 쓴다
+    with st.container(key="verdict"):
+        STATE_ALERT[state](headline(state, previous_verdict, report.findings))
     st.caption(usage_line(report))
     if expected:
         # 기준 답안은 고치기 전 샘플의 답이라, 고친 묶음이면 그렇다고 적는다
@@ -228,8 +230,8 @@ def show_report(report, previous_verdict, expected: dict | None):
             f"해제: {release.who} · {release.at:%m-%d %H:%M} KST · 사유: {release.reason}"
         )
 
-    for finding in cards(report.findings):
-        with st.container(border=True):
+    for i, finding in enumerate(cards(report.findings)):
+        with st.container(border=True, key=f"card-{finding.status}-{i}"):
             color = STATUS_COLOR[finding.status]
             st.markdown(
                 f":{color}-badge[{STATUS_LABEL[finding.status]}] "
@@ -256,8 +258,10 @@ def show_report(report, previous_verdict, expected: dict | None):
                     f"{side_source(right.ref)} {value_text(right.ref, right.value)}"
                 )
 
+    # 담당자는 처리 버튼과 차단 해제가 기록에 남기는 이름이라 그 둘 가까이에 둔다
+    st.text_input("담당자", "데모 담당자", key="who")
     if state == "blocked":
-        st.subheader("차단 해제")
+        st.subheader("차단 해제", anchor=False)
         st.caption("누가, 언제, 어떤 사유로 풀었는지 처리 기록에 남아요.")
         st.text_input("해제 사유", key="release_reason")
         st.button("사유를 적고 해제", on_click=unblock)
@@ -265,7 +269,7 @@ def show_report(report, previous_verdict, expected: dict | None):
 
 
 def show_log():
-    st.subheader("처리 기록")
+    st.subheader("처리 기록", anchor=False)
     if st.session_state.log:
         st.table(st.session_state.log, hide_index=True)
     else:
@@ -273,7 +277,9 @@ def show_log():
 
 
 st.set_page_config(page_title="출고 전 검수", layout="wide")
-st.title("이벤트 공지 출고 전 검수")
+# 색과 글자 크기는 .streamlit/config.toml의 테마, 테마로 못 하는 것만 style.css에 둔다
+st.html(Path(__file__).with_name("style.css"))
+st.title("이벤트 공지 출고 전 검수", anchor=False)
 # 어느 호출 방식과 모델로 검수하는지 늘 보인다
 llm = make_llm(RESPONSES_DIR)
 st.markdown(
@@ -286,11 +292,11 @@ if "decisions" not in st.session_state:
 check_tab, comparison_tab = st.tabs(["검수", "비교표"])
 with check_tab:
     # 흐름 띠는 맨 위에 있지만 검수 버튼을 처리한 뒤에 그린다
-    flow = st.empty()
+    flow = st.container(key="flow")
     # 접수는 왼쪽, 리포트는 오른쪽. 고치고 다시 검수하는 동안 리포트가 같은 화면에 남는다
     intake_column, report_column = st.columns(2, gap="large")
     with intake_column:
-        st.header("접수")
+        st.header("접수", anchor=False)
         samples = st.cache_data(load_samples)(SAMPLE_DIR)
         expected = st.cache_data(load_expected)(SAMPLE_DIR)
         edited = intake(samples, expected)
@@ -309,9 +315,8 @@ with check_tab:
         show_calls_left(RESPONSES_DIR)
 
     with report_column:
-        st.header("리포트")
+        st.header("리포트", anchor=False)
         if "report" in st.session_state:
-            st.text_input("담당자", "데모 담당자", key="who")
             report = st.session_state.report
             show_limit_notice(report)
             show_report(
@@ -324,12 +329,11 @@ with check_tab:
         show_log()
 
     state = current_state()
-    with flow.container():
+    with flow:
         st.markdown(flow_line(state))
         st.caption(FLOW_NOW[state][1])
 
 with comparison_tab:
-    st.header("비교표")
     st.table(
         [
             {"방법": row} | dict.fromkeys(COMPARISON_COLUMNS, "미측정")
