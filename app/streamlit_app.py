@@ -1,6 +1,7 @@
 """접수 화면과 리포트 화면. 저장소 맨 위에서 `streamlit run app/streamlit_app.py`로 띄운다."""
 
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # streamlit run은 app/만 경로에 넣으므로 저장소 맨 위를 더해 agent와 app을 불러온다
@@ -10,9 +11,15 @@ import streamlit as st
 
 from agent import check_bundle, make_llm
 from agent.wording import original_lang, original_text
+from app.handling import Decision, Release, bundle_state, finding_key
 from app.view import (
     CHECK_LABEL,
+    CHOICE_HINT,
+    CHOICE_LABEL,
+    COMPARISON_COLUMNS,
+    COMPARISON_ROWS,
     DOC_LABEL,
+    FLOW_NOW,
     METHOD_LABEL,
     MODE_LABEL,
     STATUS_COLOR,
@@ -21,6 +28,7 @@ from app.view import (
     cards,
     edited_bundle,
     first_sample_index,
+    flow_line,
     headline,
     load_samples,
     period_text,
@@ -33,11 +41,77 @@ from app.view import (
 # 샘플은 개발용 묶음에서만 고른다. 가린 묶음(goldset/holdout/)은 읽지 않는다
 SAMPLE_DIR = Path(__file__).resolve().parent.parent / "goldset" / "dev"
 RESPONSES_DIR = SAMPLE_DIR / "responses"
+KST = timezone(timedelta(hours=9), "KST")
+STATE_ALERT = {"blocked": st.error, "releasable": st.success, "unblocked": st.info}
+
+
+def forget_handling():
+    """처리와 해제는 지금 리포트를 가리키므로 리포트가 바뀌면 비운다. 처리 기록은 남긴다."""
+    st.session_state.decisions = {}
+    st.session_state.release = None
+    st.session_state.refused = None
 
 
 def forget_report():
     st.session_state.pop("report", None)
     st.session_state.pop("previous_verdict", None)
+    forget_handling()
+
+
+def current_state():
+    """지금 묶음 상태. 리포트가 없으면 None이다."""
+    if "report" not in st.session_state:
+        return None
+    return bundle_state(
+        st.session_state.report,
+        st.session_state.decisions,
+        st.session_state.release,
+    )
+
+
+def write_log(at: datetime, action: str, target: str, reason: str, who: str):
+    st.session_state.log.append(
+        {
+            "시각(KST)": at.astimezone(KST).strftime("%m-%d %H:%M:%S"),
+            "묶음": st.session_state.report.bundle_id,
+            "처리": action,
+            "대상": target,
+            "사유": reason,
+            "담당자": who,
+        }
+    )
+
+
+def decide(key, card: str, target: str, choice: str):
+    """카드의 처리 버튼. 고른 것만 적고, 고치는 일은 사람이 접수 칸에서 한다."""
+    reason = st.session_state[f"{card}:reason"].strip() if choice == "dismiss" else ""
+    try:
+        decision = Decision(choice, reason)
+    except ValueError as error:
+        st.session_state.refused = (card, str(error))
+        return
+    st.session_state.decisions[key] = decision
+    st.session_state.refused = None
+    who = st.session_state.who.strip()
+    write_log(datetime.now(KST), CHOICE_LABEL[choice], target, reason, who)
+
+
+def unblock():
+    """사유를 적고 차단을 푼다(FR-21)."""
+    reason = st.session_state.release_reason.strip()
+    try:
+        release = Release(st.session_state.who.strip(), datetime.now(KST), reason)
+    except ValueError as error:
+        st.session_state.refused = ("release", str(error))
+        return
+    st.session_state.release = release
+    st.session_state.refused = None
+    write_log(release.at, "차단 해제", "묶음 전체", release.reason, release.who)
+
+
+def show_refusal(where: str):
+    if (refused := st.session_state.refused) and refused[0] == where:
+        st.warning(refused[1])
 
 
 def intake(samples: dict[str, dict]) -> dict:
@@ -87,12 +161,44 @@ def intake(samples: dict[str, dict]) -> dict:
     return edited_bundle(bundle, wording, discounts)
 
 
+def show_handling(finding):
+    """카드 아래의 처리(FR-18). 확인 불가는 카드별 처리가 없고 묶음의 차단 해제로 푼다(5.2)."""
+    if finding.status == "unverifiable":
+        st.caption("확인 불가는 아래 차단 해제에서 사유를 적고 풀어요.")
+        return
+    key = finding_key(finding)
+    card = "|".join((key[0], *key[1]))
+    if decision := st.session_state.decisions.get(key):
+        if decision.choice == "dismiss":
+            st.markdown(":gray-badge[오탐으로 기각함]")
+            st.text(f"기각 사유: {decision.reason}")
+        else:
+            label, hint = CHOICE_LABEL[decision.choice], CHOICE_HINT[decision.choice]
+            st.markdown(f":violet-badge[{label}] {hint}")
+    st.text_input(
+        "기각 사유", key=f"{card}:reason", placeholder="오탐으로 기각할 때 적어요"
+    )
+    target = (
+        f"{CHECK_LABEL.get(finding.check, finding.check)} · {side_source(key[1][0])}"
+    )
+    for column, choice in zip(st.columns(3), CHOICE_LABEL):
+        column.button(
+            CHOICE_LABEL[choice],
+            key=f"{card}:{choice}",
+            on_click=decide,
+            args=(key, card, target, choice),
+            width="stretch",
+        )
+    show_refusal(card)
+
+
 def show_report(report, previous_verdict):
-    line = headline(report.verdict, previous_verdict, report.findings)
-    if report.verdict == "blocked":
-        st.error(line)
-    else:
-        st.success(line)
+    state = current_state()
+    STATE_ALERT[state](headline(state, previous_verdict, report.findings))
+    if release := st.session_state.release:
+        st.text(
+            f"해제: {release.who} · {release.at:%m-%d %H:%M} KST · 사유: {release.reason}"
+        )
 
     for finding in cards(report.findings):
         with st.container(border=True):
@@ -109,6 +215,7 @@ def show_report(report, previous_verdict):
                     if quote := quote_text(side):
                         st.text(quote)
             st.text(f"이유: {finding.reason}")
+            show_handling(finding)
 
     matches = [f for f in report.findings if f.status == "match"]
     if matches:
@@ -121,25 +228,68 @@ def show_report(report, previous_verdict):
                     f"{side_source(right.ref)} {value_text(right.ref, right.value)}"
                 )
 
+    if state == "blocked":
+        st.subheader("차단 해제")
+        st.caption("누가, 언제, 어떤 사유로 풀었는지 처리 기록에 남아요.")
+        st.text_input("해제 사유", key="release_reason")
+        st.button("사유를 적고 해제", on_click=unblock)
+        show_refusal("release")
+
+
+def show_log():
+    st.subheader("처리 기록")
+    if st.session_state.log:
+        st.table(st.session_state.log, hide_index=True)
+    else:
+        st.caption("아직 처리한 것이 없어요. 기록은 이 접속 안에서만 남아요.")
+
 
 st.set_page_config(page_title="출고 전 검수", layout="wide")
 st.title("이벤트 공지 출고 전 검수")
 mode = make_llm(RESPONSES_DIR).mode
 st.markdown(f":gray-badge[샘플 데이터] :blue-badge[{MODE_LABEL[mode]}]")
+st.session_state.setdefault("log", [])
+if "decisions" not in st.session_state:
+    forget_handling()
 
-# 접수는 왼쪽, 리포트는 오른쪽. 고치고 다시 검수하는 동안 리포트가 같은 화면에 남는다
-intake_column, report_column = st.columns(2, gap="large")
-with intake_column:
-    st.header("접수")
-    edited = intake(st.cache_data(load_samples)(SAMPLE_DIR))
-    if st.button("검수", type="primary"):
-        previous = st.session_state.get("report")
-        st.session_state.previous_verdict = previous.verdict if previous else None
-        st.session_state.report = check_bundle(edited, make_llm(RESPONSES_DIR))
+check_tab, comparison_tab = st.tabs(["검수", "비교표"])
+with check_tab:
+    # 흐름 띠는 맨 위에 있지만 검수 버튼을 처리한 뒤에 그린다
+    flow = st.empty()
+    # 접수는 왼쪽, 리포트는 오른쪽. 고치고 다시 검수하는 동안 리포트가 같은 화면에 남는다
+    intake_column, report_column = st.columns(2, gap="large")
+    with intake_column:
+        st.header("접수")
+        edited = intake(st.cache_data(load_samples)(SAMPLE_DIR))
+        if st.button("검수", type="primary"):
+            previous = st.session_state.get("report")
+            st.session_state.previous_verdict = previous.verdict if previous else None
+            st.session_state.report = check_bundle(edited, make_llm(RESPONSES_DIR))
+            forget_handling()
 
-with report_column:
-    st.header("리포트")
-    if "report" in st.session_state:
-        show_report(st.session_state.report, st.session_state.previous_verdict)
-    else:
-        st.caption("샘플을 고르고 검수를 누르면 여기에 리포트가 나와요.")
+    with report_column:
+        st.header("리포트")
+        if "report" in st.session_state:
+            st.text_input("담당자", "데모 담당자", key="who")
+            show_report(st.session_state.report, st.session_state.previous_verdict)
+        else:
+            st.caption("샘플을 고르고 검수를 누르면 여기에 리포트가 나와요.")
+        show_log()
+
+    state = current_state()
+    with flow.container():
+        st.markdown(flow_line(state))
+        st.caption(FLOW_NOW[state][1])
+
+with comparison_tab:
+    st.header("비교표")
+    st.table(
+        [
+            {"방법": row} | dict.fromkeys(COMPARISON_COLUMNS, "미측정")
+            for row in COMPARISON_ROWS
+        ],
+        hide_index=True,
+    )
+    st.caption(
+        "수치는 12/12 마지막 평가 1회와 사람 비교에서 채워요. 그 전에는 미측정으로 둬요."
+    )

@@ -1,6 +1,7 @@
 """접수 → 검수 → 차단 → 고침 → 재검사 흐름을 화면에 보이는 것으로 확인한다. 키 없이 돈다."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -140,3 +141,136 @@ def test_every_schema_field_has_a_screen_label():
         (ROOT / "goldset" / "bundle.schema.json").read_text(encoding="utf-8")
     )
     assert set(FIELD_LABEL) == set(schema["$defs"]["field"]["enum"])
+
+
+def press(at: AppTest, label: str) -> AppTest:
+    [button] = [b for b in at.button if b.label == label]
+    return button.click().run()
+
+
+def fill(at: AppTest, label: str, text: str) -> AppTest:
+    [field] = [t for t in at.text_input if t.label == label]
+    return field.input(text).run()
+
+
+def record(at: AppTest) -> list[dict]:
+    """처리 기록 표의 줄. 표가 없으면 빈 목록이다."""
+    tables = [t.value for t in at.table if "처리" in t.value.columns]
+    return tables[0].to_dict("records") if tables else []
+
+
+def flow(at: AppTest) -> str:
+    return next(m.value for m in at.markdown if "① 묶음 접수" in m.value)
+
+
+def test_scene1_fix_settings_then_recheck_is_releasable(recorded):
+    at = open_sample("dev-sale-popeye")
+    assert ":blue-badge[① 묶음 접수]" in flow(at)
+    check(at)
+    assert ":orange-badge[③ 담당자가 고치거나 사유를 적고 해제]" in flow(at)
+    [verdict] = at.error
+    assert verdict.value.startswith("차단 · 치명적 1")
+
+    press(at, "설정을 고친다")
+    assert "왼쪽 접수 칸에서 설정을 고치고 검수를 다시 눌러 주세요." in badges(at)
+    [verdict] = at.error
+    assert verdict.value.startswith("차단")
+    [row] = record(at)
+    assert (row["묶음"], row["처리"], row["담당자"]) == (
+        "dev-sale-popeye",
+        "설정을 고친다",
+        "데모 담당자",
+    )
+
+    [discount] = [n for n in at.number_input if "わんわんポップアイ" in n.label]
+    discount.set_value(30).run()
+    check(at)
+    [verdict] = at.success
+    assert verdict.value == "차단 → 출고 가능"
+    assert ":green-badge[③" in flow(at)
+    assert len(record(at)) == 1
+
+
+def test_dismiss_needs_reason_then_unblocks(recorded):
+    at = check(open_sample("dev-sale-popeye"))
+    press(at, "오탐으로 기각한다")
+    [refusal] = at.warning
+    assert "사유" in refusal.value
+    [verdict] = at.error
+    assert verdict.value.startswith("차단")
+    assert record(at) == []
+
+    fill(at, "기각 사유", "공지의 30%가 맞고 설정은 다른 세일 값")
+    press(at, "오탐으로 기각한다")
+    assert not at.warning and not at.error
+    assert "[오탐으로 기각함]" in badges(at)
+    assert "기각 사유: 공지의 30%가 맞고 설정은 다른 세일 값" in [
+        t.value for t in at.text
+    ]
+    [verdict] = at.info
+    assert verdict.value.startswith("차단 → 해제됨 · 치명적 1")
+    [row] = record(at)
+    assert row["처리"] == "오탐으로 기각한다"
+    assert row["사유"] == "공지의 30%가 맞고 설정은 다른 세일 값"
+    assert "わんわんポップアイ" in row["대상"]
+
+
+def test_scene2_unverifiable_released_with_reason(recorded):
+    at = check(open_sample("dev-sale-no-rate"))
+    [verdict] = at.error
+    assert verdict.value == "차단 · 치명적 0 · 경고 0 · 확인 불가 1"
+    # 확인 불가 카드에는 처리 버튼 셋이 없다
+    assert not [b for b in at.button if b.label == "오탐으로 기각한다"]
+    assert "확인 불가는 아래 차단 해제에서 사유를 적고 풀어요." in captions(at)
+
+    press(at, "사유를 적고 해제")
+    [refusal] = at.warning
+    assert "사유" in refusal.value
+    assert at.error and record(at) == []
+
+    fill(at, "담당자", "김검수")
+    fill(at, "해제 사유", "운영팀에 할인율 10%를 확인함")
+    press(at, "사유를 적고 해제")
+    assert not at.error and not at.warning
+    [verdict] = at.info
+    assert verdict.value == "차단 → 해제됨 · 치명적 0 · 경고 0 · 확인 불가 1"
+    assert not [b for b in at.button if b.label == "사유를 적고 해제"]
+    [row] = record(at)
+    assert row["묶음"] == "dev-sale-no-rate"
+    assert (row["처리"], row["사유"], row["담당자"]) == (
+        "차단 해제",
+        "운영팀에 할인율 10%를 확인함",
+        "김검수",
+    )
+    assert re.fullmatch(r"\d\d-\d\d \d\d:\d\d:\d\d", row["시각(KST)"])
+
+
+def test_recheck_clears_release_but_keeps_record(recorded):
+    at = check(open_sample("dev-sale-no-rate"))
+    fill(at, "해제 사유", "운영팀 확인")
+    press(at, "사유를 적고 해제")
+    assert at.info
+    check(at)
+    [verdict] = at.error
+    assert verdict.value.startswith("차단")
+    assert len(record(at)) == 1
+
+
+def test_comparison_tab_shows_unmeasured(recorded):
+    at = AppTest.from_file(str(APP), default_timeout=30).run()
+    assert [t.label for t in at.tabs] == ["검수", "비교표"]
+    [table] = [t.value for t in at.table if "방법" in t.value.columns]
+    assert list(table["방법"]) == [
+        "사람",
+        "공지만 LLM에 붙여 넣기",
+        "묶음 전체를 LLM에 붙여 넣기",
+        "에이전트",
+    ]
+    cells = table.drop(columns="방법")
+    assert list(cells.columns) == [
+        "재현 13 중 잡은 수",
+        "정상 10 중 잘못 막은 수",
+        "확인 불가 3 중 출고 가능으로 낸 수",
+        "묶음당 시간",
+    ]
+    assert (cells == "미측정").all().all()

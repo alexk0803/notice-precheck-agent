@@ -21,7 +21,47 @@ DOC_LABEL = {
     "audience_summary": "발송 대상",
 }
 MODE_LABEL = {"recorded": "저장된 응답", "fake": "가짜 실패", "live": "실제 호출"}
-VERDICT_LABEL = {"blocked": "차단", "releasable": "출고 가능"}
+# 묶음 상태(5.4). 출고 가능과 차단은 리포트의 판정이고, 해제됨은 사람이 차단을 푼 것이다
+STATE_LABEL = {"blocked": "차단", "releasable": "출고 가능", "unblocked": "해제됨"}
+# 맨 위 흐름 띠. 주최 측이 물은 "무엇이 들어오고, AI가 무엇을 판단하고, 어디서 담당자가 확인하는지"
+FLOW_STEPS = (
+    "① 묶음 접수",
+    "② AI가 값을 뽑고 코드가 대조·판정",
+    "③ 담당자가 고치거나 사유를 적고 해제",
+)
+# 묶음 상태마다 지금 단계(FLOW_STEPS의 위치, 3이면 다 끝남)와 띠 아래 안내. 리포트가 없으면 None
+FLOW_NOW = {
+    None: (0, "샘플을 고르고 검수를 눌러 주세요."),
+    "blocked": (
+        2,
+        "담당자를 기다려요. 카드마다 처리를 고르거나, 사유를 적고 차단을 풀어 주세요.",
+    ),
+    "releasable": (3, "출고 가능해요."),
+    "unblocked": (3, "담당자가 차단을 풀었어요. 처리 기록에 남았어요."),
+}
+# 카드의 처리 버튼 셋(FR-18)과, 고르면 카드에 나오는 안내. 에이전트는 아무것도 고치지 않는다(NFR-05)
+CHOICE_LABEL = {
+    "fix_wording": "문구를 고친다",
+    "fix_settings": "설정을 고친다",
+    "dismiss": "오탐으로 기각한다",
+}
+CHOICE_HINT = {
+    "fix_wording": "왼쪽 접수 칸에서 문구를 고치고 검수를 다시 눌러 주세요.",
+    "fix_settings": "왼쪽 접수 칸에서 설정을 고치고 검수를 다시 눌러 주세요.",
+}
+# 시연 장면 3의 비교표. 12/12 마지막 평가 1회와 사람 비교(3.4)로 채운다. 그 전에는 비워 둔다
+COMPARISON_ROWS = (
+    "사람",
+    "공지만 LLM에 붙여 넣기",
+    "묶음 전체를 LLM에 붙여 넣기",
+    "에이전트",
+)
+COMPARISON_COLUMNS = (
+    "재현 13 중 잡은 수",
+    "정상 10 중 잘못 막은 수",
+    "확인 불가 3 중 출고 가능으로 낸 수",
+    "묶음당 시간",
+)
 STATUS_LABEL = {
     "critical": "치명적",
     "unverifiable": "확인 불가",
@@ -105,10 +145,15 @@ def cards(findings) -> list[Finding]:
     return sorted(shown, key=lambda f: CARD_ORDER.index(f.status))
 
 
-def headline(verdict: str, previous: str | None, findings) -> str:
-    """ "차단 · 치명적 1 · 경고 0 · 확인 불가 0". 출고 가능이면 판정만 쓴다."""
-    line = verdict_line(verdict, previous)
-    return f"{line} · {count_line(findings)}" if verdict == "blocked" else line
+def headline(state: str, previous: str | None, findings) -> str:
+    """ "차단 · 치명적 1 · 경고 0 · 확인 불가 0". 출고 가능이면 상태만 쓴다.
+
+    해제됨은 늘 이 리포트의 차단을 사람이 푼 것이라 "차단 → 해제됨"으로 쓴다.
+    """
+    if state == "unblocked":
+        previous = "blocked"
+    line = state_line(state, previous)
+    return line if state == "releasable" else f"{line} · {count_line(findings)}"
 
 
 def count_line(findings) -> str:
@@ -119,12 +164,27 @@ def count_line(findings) -> str:
     )
 
 
-def verdict_line(verdict: str, previous: str | None) -> str:
-    """판정이 바뀌었으면 "차단 → 출고 가능"처럼 이전 판정을 앞에 붙인다."""
-    label = VERDICT_LABEL[verdict]
-    if previous and previous != verdict:
-        return f"{VERDICT_LABEL[previous]} → {label}"
+def state_line(state: str, previous: str | None) -> str:
+    """상태가 바뀌었으면 "차단 → 출고 가능"처럼 이전 상태를 앞에 붙인다."""
+    label = STATE_LABEL[state]
+    if previous and previous != state:
+        return f"{STATE_LABEL[previous]} → {label}"
     return label
+
+
+def flow_line(state: str | None) -> str:
+    """맨 위 흐름 띠. 지난 단계는 초록, 지금 단계는 파랑(사람을 기다리면 주황), 남은 단계는 회색이다."""
+    now, _ = FLOW_NOW[state]
+    badges = []
+    for i, step in enumerate(FLOW_STEPS):
+        if i < now:
+            color = "green"
+        elif i == now:
+            color = "orange" if state == "blocked" else "blue"
+        else:
+            color = "gray"
+        badges.append(f":{color}-badge[{step}]")
+    return " → ".join(badges)
 
 
 def field_of(ref: str) -> str:
