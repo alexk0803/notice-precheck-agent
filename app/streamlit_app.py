@@ -246,8 +246,11 @@ def show_log():
 
 st.set_page_config(page_title="출고 전 검수", layout="wide")
 st.title("이벤트 공지 출고 전 검수")
-mode = make_llm(RESPONSES_DIR).mode
-st.markdown(f":gray-badge[샘플 데이터] :blue-badge[{MODE_LABEL[mode]}]")
+# 어느 호출 방식과 모델로 검수하는지 늘 보인다
+llm = make_llm(RESPONSES_DIR)
+st.markdown(
+    f":gray-badge[샘플 데이터] :blue-badge[{MODE_LABEL[llm.mode]} · {llm.model}]"
+)
 st.session_state.setdefault("log", [])
 if "decisions" not in st.session_state:
     forget_handling()
