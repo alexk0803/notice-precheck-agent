@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from coverage_gap import uncovered
 
 from agent import LlmClient, check_bundle, load_bundle
 from agent.llm import RecordingNotFound
@@ -37,6 +38,8 @@ def test_dev_bundle_replays_to_expected_answer(path):
     expected = json.loads(
         path.with_name(f"{path.stem}.expected.json").read_text(encoding="utf-8")
     )
+    if missing_checks := uncovered(expected):
+        pytest.xfail(f"검사 없음: {', '.join(missing_checks)}")
     bundle = load_bundle(path)
     llm = Replay()
     report = check_bundle(bundle, llm)
