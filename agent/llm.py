@@ -1,6 +1,7 @@
-"""LLM 호출. 환경 변수 LLM_MODE로 방식을 고른다.
+"""LLM 호출. 환경 변수 LLM_MODE로 방식을, LLM_PROVIDER로 모델을 고른다.
 
-- live: Groq API를 실제로 부른다. record=True면 응답을 묶음 폴더의 responses/에 저장한다.
+- live: LLM_PROVIDER(groq, claude)의 모델을 실제로 부른다. record=True면 응답을 묶음 폴더의
+  responses/에 저장한다.
 - recorded: 저장된 응답을 재생한다.
 - fake: 환경 변수 LLM_FAKE(error, timeout, broken_json)가 고른 실패를 일부러 낸다.
 
@@ -8,18 +9,23 @@
 """
 
 import hashlib
+import importlib.util
 import json
 import os
 import random
 import re
+import shutil
+import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-# 모델 이름은 여기 한 곳에만 둔다
-MODEL = "openai/gpt-oss-120b"
+# 모델 이름은 여기 한 곳에만 둔다. groq는 Groq API, claude는 대회 계정의 Claude Code 헤드리스(claude -p)다
+PROVIDERS = {"groq": "openai/gpt-oss-120b", "claude": "claude-haiku-5-5"}
+MODEL = PROVIDERS["groq"]
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
 MODES = ("live", "recorded", "fake")
 FAKE_FAILURES = ("error", "timeout", "broken_json")
@@ -57,6 +63,7 @@ class LlmClient:
     mode: str
     responses_dir: Path | None = None
     record: bool = False
+    provider: str = "groq"
     model: str = MODEL
     calls: int = 0
     total_tokens: int = 0
@@ -67,9 +74,10 @@ class LlmClient:
         if self.mode == "recorded":
             response, tokens = self._replay(instruction, text)
         else:
+            live = {"groq": groq_reply, "claude": claude_reply}[self.provider]
             try:
                 reply, tokens = (
-                    groq_reply(self.model, instruction, text)
+                    live(self.model, instruction, text)
                     if self.mode == "live"
                     else fake_reply()
                 )
@@ -116,15 +124,23 @@ class LlmClient:
 
 
 def make_llm(responses_dir, record: bool = False) -> LlmClient:
-    """환경 변수 LLM_MODE(없으면 recorded)로 호출 객체를 만든다. responses_dir은 묶음 폴더의 responses/다."""
+    """환경 변수 LLM_MODE(없으면 recorded)와 LLM_PROVIDER(없으면 groq)로 호출 객체를 만든다.
+
+    responses_dir은 묶음 폴더의 responses/다.
+    """
     mode = os.environ.get("LLM_MODE", "recorded")
     if mode not in MODES:
         raise ValueError(f"LLM_MODE는 {', '.join(MODES)} 중 하나다 (지금: {mode})")
+    provider = os.environ.get("LLM_PROVIDER", "groq")
+    if provider not in PROVIDERS:
+        raise ValueError(
+            f"LLM_PROVIDER는 {', '.join(PROVIDERS)} 중 하나다 (지금: {provider})"
+        )
     if mode == "fake" and os.environ.get("LLM_FAKE", "error") not in FAKE_FAILURES:
         raise ValueError(f"LLM_FAKE는 {', '.join(FAKE_FAILURES)} 중 하나다")
     if record and mode != "live":
         raise ValueError("응답 저장은 LLM_MODE=live에서만 한다")
-    return LlmClient(mode, Path(responses_dir), record)
+    return LlmClient(mode, Path(responses_dir), record, provider, PROVIDERS[provider])
 
 
 def parse_reply(reply: str) -> dict:
@@ -223,3 +239,79 @@ def groq_reply(model: str, instruction: str, text: str) -> tuple[str, int]:
     reply = message.get("content") or ""
     tokens = (data.get("usage") or {}).get("total_tokens") or 0
     return reply, tokens
+
+
+def claude_command() -> str:
+    """claude 실행 파일. CLAUDE_CLI, PATH, claude-agent-sdk 패키지에 든 것 순서로 찾는다."""
+    found = os.environ.get("CLAUDE_CLI") or shutil.which("claude")
+    if found:
+        return found
+    # 데모 서버에는 claude-agent-sdk 패키지에 든 실행 파일만 있다
+    spec = importlib.util.find_spec("claude_agent_sdk")
+    if spec and spec.origin:
+        bundled = Path(spec.origin).parent / "_bundled" / "claude"
+        if bundled.exists():
+            return str(bundled)
+    raise LlmError("claude CLI를 찾을 수 없음")
+
+
+def claude_reply(model: str, instruction: str, text: str) -> tuple[str, int]:
+    """대회 계정의 Claude Code를 헤드리스로 한 번 부르고 (답 문자열, 쓴 토큰 수)를 돌려준다.
+
+    도구와 MCP를 끄고 빈 폴더에서 돌려서, 저장소의 CLAUDE.md나 설정이 끼어들지 않는다.
+    지시문은 파일로, 문구는 표준 입력으로 넘긴다. 인증은 로그인한 계정이나 CLAUDE_CODE_OAUTH_TOKEN이다.
+    재시도는 CLI가 하고, 여기서는 시간 상한만 지킨다.
+    """
+    command = claude_command()
+    # 바깥 Claude Code 세션 안에서 실행해도 중첩 실행으로 막히지 않게 한다
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+    with tempfile.TemporaryDirectory(prefix="claude-call-") as folder:
+        prompt_file = Path(folder) / "instruction.txt"
+        prompt_file.write_text(instruction, encoding="utf-8")
+        try:
+            done = subprocess.run(
+                [
+                    command,
+                    "-p",
+                    "--model",
+                    model,
+                    "--output-format",
+                    "json",
+                    "--tools",
+                    "",
+                    "--strict-mcp-config",
+                    "--no-session-persistence",
+                    "--setting-sources",
+                    "project",
+                    "--system-prompt-file",
+                    str(prompt_file),
+                ],
+                input=text.encode("utf-8"),
+                capture_output=True,
+                cwd=folder,
+                env=env,
+                timeout=CALL_BUDGET_SECONDS,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise TimeoutError("claude 응답 시간 초과") from error
+    try:
+        data = json.loads(done.stdout.decode("utf-8"))
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        raise LlmError(f"claude 호출 실패 (종료 코드 {done.returncode})")
+    if done.returncode != 0 or data.get("is_error"):
+        detail = str(data.get("result") or data.get("subtype") or done.returncode)[:80]
+        raise LlmError(f"claude 호출 실패 ({detail})")
+    usage = data.get("usage") or {}
+    tokens = sum(
+        usage.get(key) or 0
+        for key in (
+            "input_tokens",
+            "cache_creation_input_tokens",
+            "cache_read_input_tokens",
+            "output_tokens",
+        )
+    )
+    return data.get("result") or "", tokens
