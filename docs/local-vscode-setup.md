@@ -11,7 +11,7 @@ git clone https://github.com/alexk0803/notice-precheck-agent.git
 cd notice-precheck-agent
 ```
 
-VS Code에서 **파일 → 파일에서 작업 영역 열기**로 `notice-precheck-agent.code-workspace`를 연다. `code` 명령을 쓸 수 있다면 `code notice-precheck-agent.code-workspace`도 된다. 권장 확장을 설치한다.
+VS Code에서 **파일 → 파일에서 작업 영역 열기**로 `ENSAPIA AI.code-workspace`를 연다. `code` 명령을 쓸 수 있다면 `code "ENSAPIA AI.code-workspace"`도 된다. 권장 확장을 설치한다.
 
 ## 2. 프로젝트 전용 Python 환경과 커널
 
@@ -40,7 +40,7 @@ Windows에서 `py -3.12`, macOS/Linux에서 `python3.12`를 찾을 수 없으면
 ## 3. VS Code에서 선택하고 확인
 
 1. 명령 팔레트에서 **Python: Select Interpreter**를 열어 이 저장소의 `.venv`를 선택한다.
-2. `notebooks/00_start.ipynb`를 열고 오른쪽 위 **Select Kernel**에서 `Python 3.12 (notice-precheck-agent)`를 선택한다. 없으면 **Python Environments**에서 `.venv`를 고른다.
+2. `notebooks/ENSAPIA AI.ipynb`를 열고 오른쪽 위 **Select Kernel**에서 `Python 3.12 (notice-precheck-agent)`를 선택한다. 없으면 **Python Environments**에서 `.venv`를 고른다.
 3. 셀을 순서대로 실행한다. 첫 셀이 보여 주는 `Python` 경로가 이 저장소의 `.venv` 안이어야 한다. 둘째 코드는 `LLM_MODE=recorded`로 샘플 검수를 실행하며 종료 코드가 `0`이어야 한다.
 4. **터미널 → 작업 실행**에서 `테스트 실행 (recorded)` 또는 `앱 실행 (recorded)`을 선택할 수 있다. 앱 주소는 터미널에 표시된다.
 
