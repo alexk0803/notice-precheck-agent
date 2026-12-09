@@ -32,7 +32,7 @@ seen = {
     "cwd_files": sorted(os.listdir(os.getcwd())),
     "prompt_folder": str(prompt_file.parent.resolve()),
     "cwd": str(Path(os.getcwd()).resolve()),
-    "claudecode": "CLAUDECODE" in os.environ,
+    "claude_env": sorted(k for k in os.environ if k.startswith(("CLAUDE", "ANTHROPIC"))),
     "token": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"),
 }
 Path(os.environ["FAKE_CLAUDE_SEEN"]).write_text(json.dumps(seen), encoding="utf-8")
@@ -124,8 +124,37 @@ def test_claude_call_is_isolated_from_repo_and_session(fake_claude, monkeypatch)
     assert got["cwd"] == got["prompt_folder"]
     assert got["cwd_files"] == ["instruction.txt"]
     assert not Path(got["prompt_folder"]).exists()
-    assert not got["claudecode"]
+    assert "CLAUDECODE" not in got["claude_env"]
     assert got["token"] == "fake-token-for-tests"
+
+
+def test_claude_call_drops_parent_session_settings(fake_claude, monkeypatch):
+    """바깥 Claude Code 세션의 값과 API 키는 넘기지 않는다. 어느 셸에서 돌려도 같은 설정으로 부른다."""
+    answer, seen = fake_claude
+    answer(GOOD)
+    for name in list(os.environ):
+        if name.startswith(("CLAUDE", "ANTHROPIC")) and name != "CLAUDE_CLI":
+            monkeypatch.delenv(name)
+    parent_session = (
+        "CLAUDECODE",
+        "CLAUDE_EFFORT",
+        "CLAUDE_CODE_SESSION_ID",
+        "CLAUDE_CODE_ENTRYPOINT",
+        "ANTHROPIC_API_KEY",
+    )
+    for name in parent_session:
+        monkeypatch.setenv(name, "from-parent-session")
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "fake-token-for-tests")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "login-folder")
+    report = check_bundle(POPEYE, claude())
+    assert discount_status(report) == ["critical"]
+    assert seen()["claude_env"] == [
+        "CLAUDE_CLI",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "CLAUDE_CONFIG_DIR",
+    ]
+    # 부른 쪽의 환경은 그대로 둔다
+    assert os.environ["CLAUDE_EFFORT"] == "from-parent-session"
 
 
 # (가짜 claude의 출력, 종료 코드, 늦게 답하는 초)

@@ -305,16 +305,33 @@ def claude_command() -> str:
     raise LlmError("claude CLI를 찾을 수 없음")
 
 
+# 바깥 Claude Code 세션이 하위 프로세스에 물려주는 값(CLAUDECODE, CLAUDE_EFFORT, 세션 아이디 등)은 넘기지 않는다.
+# 넘기면 중첩 실행으로 막히거나 생각 정도가 바뀌어, 어디서 돌렸느냐에 따라 답이 달라진다.
+# ANTHROPIC_API_KEY도 뺀다. .env에 있으면 python -m agent가 읽어 들이고, CLI가 대회 계정 대신 그 키로 부른다
+CLAUDE_ENV_KEEP = frozenset(
+    {"CLAUDE_CLI", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"}
+)
+
+
+def claude_env() -> dict[str, str]:
+    """claude -p에 넘길 환경 변수. 실행 파일, 인증, 로그인 위치 말고는 CLAUDE로 시작하는 값을 뺀다."""
+    return {
+        name: value
+        for name, value in os.environ.items()
+        if name in CLAUDE_ENV_KEEP
+        or not (name.startswith("CLAUDE") or name == "ANTHROPIC_API_KEY")
+    }
+
+
 def claude_reply(model: str, instruction: str, text: str) -> tuple[str, int]:
     """대회 계정의 Claude Code를 헤드리스로 한 번 부르고 (답 문자열, 쓴 토큰 수)를 돌려준다.
 
-    도구와 MCP를 끄고 빈 폴더에서 돌려서, 저장소의 CLAUDE.md나 설정이 끼어들지 않는다.
+    도구와 MCP를 끄고 빈 폴더에서 돌려서, 저장소의 CLAUDE.md나 설정이 끼어들지 않는다. 바깥 세션의 환경 변수도
+    넘기지 않는다(claude_env).
     지시문은 파일로, 문구는 표준 입력으로 넘긴다. 인증은 로그인한 계정이나 CLAUDE_CODE_OAUTH_TOKEN이다.
     재시도는 CLI가 하고, 여기서는 시간 상한만 지킨다.
     """
     command = claude_command()
-    # 바깥 Claude Code 세션 안에서 실행해도 중첩 실행으로 막히지 않게 한다
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
     with tempfile.TemporaryDirectory(prefix="claude-call-") as folder:
         prompt_file = Path(folder) / "instruction.txt"
         prompt_file.write_text(instruction, encoding="utf-8")
@@ -339,7 +356,7 @@ def claude_reply(model: str, instruction: str, text: str) -> tuple[str, int]:
                 input=text.encode("utf-8"),
                 capture_output=True,
                 cwd=folder,
-                env=env,
+                env=claude_env(),
                 timeout=CALL_BUDGET_SECONDS,
                 check=False,
             )

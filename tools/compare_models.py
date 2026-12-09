@@ -8,7 +8,8 @@
 
 - Groq: agent.llm.post_json을 감싸 응답 헤더의 x-ratelimit-*와 보고된 모델을 남긴다.
 - Claude: claude -p의 출력을 stream-json으로 받아 rate_limit_event, 답한 모델, 생각 토큰을 남기고,
-  claude_reply에는 json 출력과 같은 마지막 결과 줄만 넘긴다. agent/llm.py는 바꾸지 않는다.
+  claude_reply에는 json 출력과 같은 마지막 결과 줄만 넘긴다. agent/llm.py는 바꾸지 않는다. 바깥 Claude Code
+  세션의 환경 변수는 claude_reply가 빼고 넘긴다(agent.llm.claude_env).
 
 실제 호출은 돈이나 한도를 쓴다. Claude 호출은 모두 합쳐 CLAUDE_CALL_CAP까지다. 한도 오류가 나면 그 쪽을
 멈추고, Claude 쪽 한도 오류가 모두 합쳐 CLAUDE_LIMIT_STOP번이면 Claude 쪽을 모두 멈춘다.
@@ -319,14 +320,6 @@ def load_groq_key(env_file: Path):
             os.environ["GROQ_API_KEY"] = value.strip().strip("'\"")
             return
     raise SystemExit(f"{env_file}에 GROQ_API_KEY가 없음")
-
-
-def scrub_session_env():
-    """바깥 Claude Code 세션에서 물려받은 값(노력 수준, 세션 아이디 등)이 하위 claude에 섞이지 않게 뺀다."""
-    keep = {"CLAUDE_CLI", "CLAUDE_CODE_OAUTH_TOKEN"}
-    for name in list(os.environ):
-        if (name.startswith("CLAUDE_") or name == "CLAUDECODE") and name not in keep:
-            del os.environ[name]
 
 
 def run_side(
@@ -773,7 +766,6 @@ def main(argv=None):
 
     if args.only:
         side = SIDES[args.only]
-        scrub_session_env()
         if side.provider == "groq":
             load_groq_key(args.env_file)
         install_recorders()
