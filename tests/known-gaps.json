@@ -1,0 +1,10 @@
+{
+  "dev-mock-n02-wari": {
+    "reason": "한 문장의 두 번째 아이템 근거를 모델이 이어 붙여 만들어 확인 불가가 됨",
+    "issue": 61
+  },
+  "dev-mock-n03-hangaku": {
+    "reason": "半額은 공지에서 센 할인율(notice_rates)에 들어가지 않아 확인 불가가 됨",
+    "issue": 61
+  }
+}

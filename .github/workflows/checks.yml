@@ -8,6 +8,11 @@ on:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    # 자동 검증이 PR 댓글과 역할별 이슈를 고쳐 쓴다(CONTRIBUTING.md "자동 검증")
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
 
@@ -40,10 +45,20 @@ jobs:
           ruff check .
           ruff format --check .
 
+      - name: 의존성
+        run: pip install -r requirements.txt pytest
+
       - name: 테스트
         if: hashFiles('tests/**/*.py') != ''
         env:
           LLM_MODE: recorded
-        run: |
-          pip install -r requirements.txt pytest
-          python -m pytest
+        run: python -m pytest
+
+      # 알리기만 하고 검사를 실패시키지 않는다. PR을 막는 것은 위의 테스트다
+      - name: 자동 검증과 담당자 알림
+        if: always()
+        continue-on-error: true
+        env:
+          LLM_MODE: recorded
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.verify --github
