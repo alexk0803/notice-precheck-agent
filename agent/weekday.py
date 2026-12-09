@@ -67,11 +67,12 @@ NOTATIONS = {
         default_label="날짜",
     ),
 }
-# 두 날짜 사이가 이것뿐이면 기간이다. 앞 날짜의 시각(15:00, お昼12:00, 15時, 오후 3시)은 건너뛴다
-RANGE_GAP = re.compile(
-    r"\s*(?:[^\d\s～~〜\-－]{0,3}\s*\d{1,2}(?:[:：]\d{2}|時(?:\d{1,2}分)?|시(?:\s*\d{1,2}분)?))?"
-    r"\s*[～~〜\-－]\s*"
-)
+# 날짜 뒤에 붙는 시각. 15:00, お昼12:00, 15時, 오후 3시
+TIME = r"(?:[^\d\s～~〜\-－]{0,3}\s*\d{1,2}(?:[:：]\d{2}|時(?:\d{1,2}分)?|시(?:\s*\d{1,2}분)?))"
+# 두 날짜 사이가 이것뿐이면 기간이다. 앞 날짜의 시각은 건너뛴다
+RANGE_GAP = re.compile(rf"\s*{TIME}?\s*[～~〜\-－]\s*")
+# 날짜 바로 뒤(시각은 건너뜀)가 이것이면 끝나는 날이다. 5/6(火)23:59まで
+END_CUE = re.compile(rf"\s*{TIME}?\s*(?:まで|까지)")
 
 
 def check_weekday(bundle: dict, llm: LlmClient) -> list[Finding]:
@@ -115,7 +116,7 @@ def check_line(
                 or heading
                 or notation.default_label
             )
-        role = "end" if is_end else "start"
+        role = "end" if is_end or END_CUE.match(line, match.end()) else "start"
         findings.append(compare_date(notation, doc, label, role, match, period))
         previous = match
     return findings

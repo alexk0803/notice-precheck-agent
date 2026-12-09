@@ -81,6 +81,36 @@ CASES = [
         id="연도도 기간도 없음",
     ),
     pytest.param(
+        "応募締切：5/6(火)23:59まで",
+        PERIOD_2025,
+        [("notice[応募締切].end_weekday", "2025-05-06", "match")],
+        id="まで가 붙은 날짜 하나는 끝",
+    ),
+    pytest.param(
+        "5/6(火)まで",
+        None,
+        [("notice[日付].end_weekday", None, "unverifiable")],
+        id="まで가 붙었지만 연도도 기간도 없음",
+    ),
+    pytest.param(
+        "4/27(日)から5/6(火)まで",
+        PERIOD_2025,
+        [
+            ("notice[日付].start_weekday", "2025-04-27", "match"),
+            ("notice[日付].end_weekday", "2025-05-06", "match"),
+        ],
+        id="から~まで는 기간의 앞과 끝",
+    ),
+    pytest.param(
+        "応募締切：5/6(火)23:59まで、当選発表：5/20(火)",
+        PERIOD_2025,
+        [
+            ("notice[応募締切].end_weekday", "2025-05-06", "match"),
+            ("notice[当選発表].start_weekday", "2025-05-20", "match"),
+        ],
+        id="뒤에 다른 날짜가 있어도 まで가 붙은 날짜는 끝",
+    ),
+    pytest.param(
         "2/30(月)",
         PERIOD_2025,
         [("notice[日付].start_weekday", None, "unverifiable")],
@@ -284,6 +314,12 @@ KO_CASES = [
             ("notice[응모 기간].end_weekday", "목", "2026-12-24", "match"),
         ],
         id="기호 머리말, 시각 앞의 말은 건너뜀",
+    ),
+    pytest.param(
+        "응모 마감: 12월 24일(목) 오후 11시 59분까지",
+        KO_PERIOD,
+        [("notice[응모 마감].end_weekday", "목", "2026-12-24", "match")],
+        id="까지가 붙은 날짜 하나는 끝, 시각 앞의 말은 건너뜀",
     ),
 ]
 
