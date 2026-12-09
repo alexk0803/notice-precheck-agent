@@ -1,0 +1,76 @@
+{
+  "folders": [
+    {
+      "path": "."
+    }
+  ],
+  "settings": {
+    "python.defaultInterpreterPath": "${workspaceFolder}/.venv",
+    "python.terminal.activateEnvironment": true,
+    "python.analysis.extraPaths": [
+      "${workspaceFolder}"
+    ],
+    "python.testing.pytestEnabled": true,
+    "python.testing.unittestEnabled": false,
+    "python.testing.pytestArgs": [
+      "tests"
+    ]
+  },
+  "extensions": {
+    "recommendations": [
+      "ms-python.python",
+      "ms-python.vscode-pylance",
+      "ms-toolsai.jupyter"
+    ]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "테스트 실행 (recorded)",
+        "type": "process",
+        "command": "${workspaceFolder}/.venv/bin/python",
+        "windows": {
+          "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe"
+        },
+        "args": [
+          "-m",
+          "pytest"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}",
+          "env": {
+            "LLM_MODE": "recorded"
+          }
+        },
+        "group": {
+          "kind": "test",
+          "isDefault": true
+        },
+        "problemMatcher": []
+      },
+      {
+        "label": "앱 실행 (recorded)",
+        "type": "process",
+        "command": "${workspaceFolder}/.venv/bin/python",
+        "windows": {
+          "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe"
+        },
+        "args": [
+          "-m",
+          "streamlit",
+          "run",
+          "app/streamlit_app.py"
+        ],
+        "options": {
+          "cwd": "${workspaceFolder}",
+          "env": {
+            "LLM_MODE": "recorded"
+          }
+        },
+        "isBackground": true,
+        "problemMatcher": []
+      }
+    ]
+  }
+}
