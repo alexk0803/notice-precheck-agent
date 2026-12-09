@@ -37,7 +37,7 @@
 ## 기능
 
 - [접수](./intake.md): 첫 화면, 샘플 고르기, 일본어 번역, 샘플을 바꾸면 리포트 비우기. 장면 `first-screen`, `sample-switch`.
-- [검수와 리포트](./report.md): 판정 줄, 카드의 두 쪽 값과 출처와 인용과 이유, 접어 둔 일치. 장면 `check-report`, `ja-weekday`, `ja-weekday-until`.
+- [검수와 리포트](./report.md): 판정 줄, 카드의 두 쪽 값과 출처와 인용과 이유, 접어 둔 일치. 장면 `check-report`, `ja-weekday`, `ja-weekday-until`, `ja-price`, `ja-replica`.
 - [고친 뒤 다시 검수](./fix-recheck.md): 설정이나 문구를 고치고 다시 검수하면 판정이 바뀐다. 장면 `ko-winter-sale`, `ja-discount`.
 - [호출 실패](./llm-failure.md): LLM 호출이 실패하거나 저장된 응답이 없으면 할인율이 확인 불가로 차단된다. 장면 `llm-failure`(fake 앱), `recorded-miss`.
 - [처리와 차단 해제](./handling.md): 카드의 처리 버튼 셋, 사유를 적은 오탐 기각과 차단 해제, 처리 기록, 흐름 띠, 비교표 탭. 장면 `demo-1-black-friday`, `demo-2-unverifiable-release`, `demo-3-comparison`.

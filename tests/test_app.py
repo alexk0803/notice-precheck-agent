@@ -121,6 +121,35 @@ def test_korean_weekday_fixed_in_notice_is_releasable(recorded):
     assert verdict.value == "차단 → 출고 가능"
 
 
+@pytest.mark.parametrize(
+    ("bundle_id", "label", "values", "caption"),
+    [
+        (
+            "dev-mock-r04-price",
+            "**정가**",
+            {"1500", "300"},
+            "아이템 정보 · こもれびハンモック · 정가",
+        ),
+        (
+            "dev-mock-r07-replica",
+            "**레플리카**",
+            {"가능", "불가"},
+            "아이템 정보 · しずくの和傘 · 레플리카 가능 여부",
+        ),
+    ],
+    ids=["price", "replica"],
+)
+def test_item_info_incident_shows_critical_card(
+    recorded, bundle_id, label, values, caption
+):
+    at = check(open_sample(bundle_id))
+    [verdict] = at.error
+    assert verdict.value.startswith("차단 · 치명적 1")
+    assert label in badges(at)
+    assert values <= shown_values(at)
+    assert caption in captions(at)
+
+
 def test_japanese_sample_shows_translation_and_language(recorded):
     at = open_sample("dev-sale-popeye")
     assert (
