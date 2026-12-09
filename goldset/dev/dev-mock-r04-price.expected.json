@@ -1,0 +1,21 @@
+{
+  "bundle_id": "dev-mock-r04-price",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "event_settings[こもれびハンモック].price",
+          "value": 1500
+        },
+        {
+          "ref": "item_info[こもれびハンモック].list_price",
+          "value": 300
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2026-11-19"
+}

@@ -1,0 +1,21 @@
+{
+  "bundle_id": "dev-mock-r06-rarity",
+  "verdict": "releasable",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[月あかりのランタン].rarity",
+          "value": "ウルトラレア"
+        },
+        {
+          "ref": "item_info[月あかりのランタン].rarity",
+          "value": "スーパーレア"
+        }
+      ],
+      "severity": "warning"
+    }
+  ],
+  "missing": [],
+  "case": "2025-12-01"
+}

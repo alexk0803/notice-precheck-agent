@@ -1,0 +1,21 @@
+{
+  "bundle_id": "dev-mock-r02-discount",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[きらめき星座ドレス/スターナイトセール].discount_pct",
+          "value": 25
+        },
+        {
+          "ref": "event_settings[きらめき星座ドレス/スターナイトセール].discount_pct",
+          "value": 15
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2026-11-21"
+}

@@ -1,0 +1,21 @@
+{
+  "bundle_id": "dev-mock-r03-condition",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[特別メニュー].unlock_condition",
+          "value": "ランク20以上"
+        },
+        {
+          "ref": "event_settings[特別メニュー].unlock_condition",
+          "value": "ランク10以上"
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2026-01-15"
+}

@@ -1,0 +1,25 @@
+{
+  "bundle_id": "dev-mock-r07-replica",
+  "event_name": "しずくの和傘 再登場",
+  "wording": {
+    "notice": {
+      "ja": "【再登場のお知らせ】\nご要望の多かった限定アイテム「しずくの和傘」が期間限定で再登場します！",
+      "ko": "【재등장 안내】\n요청이 많았던 한정 아이템 「물방울 화우산」이 기간 한정으로 재등장합니다!"
+    }
+  },
+  "event_settings": {
+    "items": [
+      {
+        "item_id": "item-30988",
+        "replica_allowed": true
+      }
+    ]
+  },
+  "item_info": [
+    {
+      "item_id": "item-30988",
+      "name": "しずくの和傘",
+      "replica_eligible": false
+    }
+  ]
+}

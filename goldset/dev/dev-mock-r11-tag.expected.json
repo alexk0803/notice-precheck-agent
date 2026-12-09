@@ -1,0 +1,21 @@
+{
+  "bundle_id": "dev-mock-r11-tag",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[投稿ミッション].tag",
+          "value": "#ことりの森3周年記念"
+        },
+        {
+          "ref": "event_settings[投稿ミッション].tag",
+          "value": "#ことりの森3周年"
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2026-08-31"
+}

@@ -1,0 +1,34 @@
+{
+  "bundle_id": "dev-mock-r13-audience",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[任命メッセージ].audience_condition",
+          "value": "当選者"
+        },
+        {
+          "ref": "audience_summary[任命メッセージ].audience_condition",
+          "value": "アンバサダー応募者全員"
+        }
+      ],
+      "severity": "critical"
+    },
+    {
+      "sides": [
+        {
+          "ref": "notice[任命メッセージ].audience_count",
+          "value": 20
+        },
+        {
+          "ref": "audience_summary[任命メッセージ].audience_count",
+          "value": 1200
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2026-12-01"
+}

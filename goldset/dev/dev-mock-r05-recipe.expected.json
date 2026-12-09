@@ -1,0 +1,21 @@
+{
+  "bundle_id": "dev-mock-r05-recipe",
+  "verdict": "releasable",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[ふわふわ雲のソファ].recipe_no",
+          "value": "3174"
+        },
+        {
+          "ref": "item_info[ふわふわ雲のソファ].recipe_no",
+          "value": "3714"
+        }
+      ],
+      "severity": "warning"
+    }
+  ],
+  "missing": [],
+  "case": "2025-12-08"
+}
