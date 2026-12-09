@@ -39,6 +39,6 @@
 - [접수](./intake.md): 첫 화면, 샘플 고르기와 기준 답안 표시, 일본어 번역, 설정 칸(할인율, 판매가, 레플리카 허용), 접힌 아이템 정보, 샘플을 바꾸면 리포트 비우기. 장면 `first-screen`, `sample-switch`, `intake-item-info`.
 - [검수와 리포트](./report.md): 판정 줄, 검수 비용 줄, 기준 답안 줄, 카드의 두 쪽 값과 출처와 인용(원본 위치)과 이유, 접어 둔 일치. 장면 `check-report`, `ja-weekday`, `ja-weekday-until`, `ja-price`, `ja-replica`.
 - [고친 뒤 다시 검수](./fix-recheck.md): 설정(할인율, 판매가, 레플리카 허용)이나 문구를 고치고 다시 검수하면 판정이 바뀐다. 장면 `ko-winter-sale`, `ja-discount`, `ja-price`, `ja-replica`.
-- [호출 실패](./llm-failure.md): LLM 호출이 실패하거나 저장된 응답이 없으면 할인율이 확인 불가로 차단된다. 장면 `llm-failure`(fake 앱), `recorded-miss`.
+- [호출 실패와 상한](./llm-failure.md): LLM 호출이 실패하거나, 저장된 응답이 없거나, 실제 호출 상한에 닿으면 할인율이 확인 불가로 차단된다. 2,000자를 넘는 문구는 검수하지 않는다. 장면 `llm-failure`, `live-limit`(fake 앱), `recorded-miss`, `length-guard`.
 - [처리와 차단 해제](./handling.md): 카드의 처리 버튼 셋, 사유를 적은 오탐 기각과 차단 해제, 처리 기록, 흐름 띠, 비교표 탭. 장면 `demo-1-black-friday`, `demo-2-unverifiable-release`, `demo-3-comparison`.
 - [CLI 묶음 검수](./cli.md): 묶음 파일 하나를 검수하고 판정마다 단계를 담은 리포트 JSON을 낸다.
