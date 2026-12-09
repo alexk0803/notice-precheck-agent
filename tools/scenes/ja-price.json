@@ -1,0 +1,13 @@
+{
+  "about": "일본어 신상품 공지. 설정 판매가가 아이템 정보 정가와 달라 차단된다(LLM을 쓰지 않는 검사)",
+  "mode": "recorded",
+  "steps": [
+    ["expect", "저장된 응답"],
+    ["pick", "dev-mock-r04-price"],
+    ["check"],
+    ["expect", "차단 · 치명적 1"],
+    ["expect", "정가"],
+    ["expect", "설정 판매가 1500은 아이템 정보 정가 300과 다름"],
+    ["shoot", "1-blocked"]
+  ]
+}
