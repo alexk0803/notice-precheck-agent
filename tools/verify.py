@@ -279,9 +279,24 @@ def sync_issue(gh: GitHub, role: Role, login: str, notices: list[Notice]):
     keys = sorted({n.key for n in notices if n.gap_issue is None})
     title = issue_title(role)
     issues = gh.list(f"issues?state=open&labels={role}&per_page=100")
-    issue = next(
-        (i for i in issues if i["title"] == title and "pull_request" not in i), None
+    # 이슈 목록은 만든 직후 잠깐 늦게 보여서 같은 이슈가 둘 생길 수 있다. 가장 오래된 것만 남긴다
+    found = sorted(
+        (i for i in issues if i["title"] == title and "pull_request" not in i),
+        key=lambda i: i["number"],
     )
+    issue = found[0] if found else None
+    for duplicate in found[1:]:
+        number = duplicate["number"]
+        gh.send(
+            "POST",
+            f"issues/{number}/comments",
+            {"body": f"#{issue['number']}와 겹쳐서 닫는다."},
+        )
+        gh.send(
+            "PATCH",
+            f"issues/{number}",
+            {"state": "closed", "state_reason": "not_planned"},
+        )
     if issue is None:
         if keys:
             assignees = [login] if assignable(gh, login) else []

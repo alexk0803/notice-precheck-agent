@@ -197,6 +197,20 @@ def test_issue_for_unassignable_login_still_mentions_it():
     assert "@c-login" in issue["body"]
 
 
+def test_duplicate_issues_converge_to_the_oldest():
+    gh = FakeGitHub()
+    push(gh, [notice("d1")])
+    [oldest] = gh.issues
+    duplicate = {**gh.issues[oldest], "number": oldest + 50}
+    gh.issues[oldest + 50] = duplicate
+    push(gh, [notice("d1")])
+    assert gh.issues[oldest]["state"] == "open"
+    assert duplicate["state"] == "closed"
+    gh.writes.clear()
+    push(gh, [notice("d1")])
+    assert gh.writes == []
+
+
 def test_same_failures_add_no_comment():
     gh = FakeGitHub()
     push(gh, [notice("d1")])
