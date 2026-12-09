@@ -1,5 +1,5 @@
 {
-  "model": "openai/gpt-oss-120b",
+  "model": "claude-sonnet-5-5",
   "instruction_sha256": "b5c6ca60e3c46169359cbde3b21287a16ce5d5401df90d0c479fd8c2e8f8638e",
   "text": "【夏のおかいものセール】\n「サマーセール」で対象アイテムが最大30%OFF！\n対象アイテム：「すいか柄のうきわ」「ひまわりの麦わら帽子」",
   "response": {
@@ -7,16 +7,16 @@
       {
         "target": "すいか柄のうきわ",
         "sale_type": "サマーセール",
-        "discount_pct": 30,
+        "discount_pct": null,
         "evidence": "「サマーセール」で対象アイテムが最大30%OFF！"
       },
       {
         "target": "ひまわりの麦わら帽子",
         "sale_type": "サマーセール",
-        "discount_pct": 30,
+        "discount_pct": null,
         "evidence": "「サマーセール」で対象アイテムが最大30%OFF！"
       }
     ]
   },
-  "total_tokens": 459
+  "total_tokens": 1357
 }

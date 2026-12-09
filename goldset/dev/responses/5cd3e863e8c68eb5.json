@@ -1,5 +1,5 @@
 {
-  "model": "openai/gpt-oss-120b",
+  "model": "claude-sonnet-5-5",
   "instruction_sha256": "b5c6ca60e3c46169359cbde3b21287a16ce5d5401df90d0c479fd8c2e8f8638e",
   "text": "【スターナイトセール開催中！】\n「ほしぞらショップ」の対象アイテムがお得に購入できます。\n■対象アイテム\n・「きらめき星座ドレス」25%OFF\n・「ながれぼしのティアラ」10%OFF\n■開催期間\n2/5(金)12:00～2/7(日)23:59",
   "response": {
@@ -8,15 +8,15 @@
         "target": "きらめき星座ドレス",
         "sale_type": "スターナイトセール",
         "discount_pct": 25,
-        "evidence": "・「きらめき星座ドレス」25%OFF"
+        "evidence": "「きらめき星座ドレス」25%OFF"
       },
       {
         "target": "ながれぼしのティアラ",
         "sale_type": "スターナイトセール",
         "discount_pct": 10,
-        "evidence": "・「ながれぼしのティアラ」10%OFF"
+        "evidence": "「ながれぼしのティアラ」10%OFF"
       }
     ]
   },
-  "total_tokens": 590
+  "total_tokens": 1086
 }

@@ -50,7 +50,7 @@ def test_popeye_blocked_then_settings_fixed_is_releasable(recorded):
     assert "[치명적]" in badges(at)
     assert {"30%", "10%"} <= shown_values(at)
     texts = [t.value for t in at.text]
-    assert "「わんわんポップアイ」が30%OFF！" in texts
+    assert "「あなただけのセール」で「わんわんポップアイ」が30%OFF！" in texts
     assert "설정 › 판매 1 › 할인율" in texts
     assert "공지 · わんわんポップアイ/あなただけのセール · 할인율" in captions(at)
 

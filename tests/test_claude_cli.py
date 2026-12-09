@@ -196,17 +196,17 @@ def test_recordings_are_kept_per_model(fake_claude, tmp_path):
     answer(GOOD)
     responses = tmp_path / "responses"
     check_bundle(POPEYE, claude(responses, record=True))
-    groq_replay = check_bundle(POPEYE, LlmClient("recorded", responses))
-    claude_replay = check_bundle(
-        POPEYE, LlmClient("recorded", responses, model=CLAUDE_MODEL)
+    groq_replay = check_bundle(
+        POPEYE, LlmClient("recorded", responses, model=PROVIDERS["groq"])
     )
+    claude_replay = check_bundle(POPEYE, LlmClient("recorded", responses))
     assert discount_status(groq_replay) == ["unverifiable"]
     assert discount_status(claude_replay) == ["critical"]
 
 
 @pytest.mark.parametrize(
     ("provider", "model"),
-    [(None, PROVIDERS["groq"]), ("groq", PROVIDERS["groq"]), ("claude", CLAUDE_MODEL)],
+    [(None, CLAUDE_MODEL), ("claude", CLAUDE_MODEL), ("groq", PROVIDERS["groq"])],
 )
 def test_make_llm_picks_provider(monkeypatch, tmp_path, provider, model):
     monkeypatch.setenv("LLM_MODE", "live")
@@ -215,7 +215,20 @@ def test_make_llm_picks_provider(monkeypatch, tmp_path, provider, model):
     else:
         monkeypatch.setenv("LLM_PROVIDER", provider)
     llm = make_llm(tmp_path)
-    assert (llm.provider, llm.model) == (provider or "groq", model)
+    assert (llm.provider, llm.model) == (provider or "claude", model)
+
+
+def test_default_replays_saved_responses_without_claude_cli(monkeypatch):
+    """배포한 데모는 LLM Secrets 없이 기본값(recorded, claude)으로 돈다. claude CLI가 없어도 저장된 응답을 재생한다."""
+    for name in ("LLM_MODE", "LLM_PROVIDER", "CLAUDE_CLI", "CLAUDE_CODE_OAUTH_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setattr(llm_module.importlib.util, "find_spec", lambda name: None)
+    llm = make_llm(DEV / "responses")
+    report = check_bundle(POPEYE, llm)
+    assert (llm.mode, llm.model) == ("recorded", "claude-sonnet-5-5")
+    assert discount_status(report) == ["critical"]
+    assert (report.llm.calls, report.llm.live_calls) == (1, 0)
 
 
 def test_make_llm_rejects_unknown_provider(monkeypatch, tmp_path):

@@ -1,6 +1,6 @@
 """LLM 호출. 환경 변수 LLM_MODE로 방식을, LLM_PROVIDER로 모델을 고른다.
 
-- live: LLM_PROVIDER(groq, claude)의 모델을 실제로 부른다. record=True면 응답을 묶음 폴더의
+- live: LLM_PROVIDER(claude, groq)의 모델을 실제로 부른다. record=True면 응답을 묶음 폴더의
   responses/에 저장한다.
 - recorded: 저장된 응답을 재생한다.
 - recorded_or_live: 저장된 응답이 있으면 재생하고, 없으면 live처럼 실제로 부른다. 데모가 쓴다.
@@ -27,9 +27,11 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-# 모델 이름은 여기 한 곳에만 둔다. groq는 Groq API, claude는 대회 계정의 Claude Code 헤드리스(claude -p)다
-PROVIDERS = {"groq": "openai/gpt-oss-120b", "claude": "claude-haiku-5-5"}
-MODEL = PROVIDERS["groq"]
+# 모델 이름은 여기 한 곳에만 둔다. claude는 대회 계정의 Claude Code 헤드리스(claude -p), groq는 Groq API다.
+# 12/10 비교로 기본을 claude-sonnet-5-5로 바꿨다(구현 계획서 2.1)
+PROVIDERS = {"claude": "claude-sonnet-5-5", "groq": "openai/gpt-oss-120b"}
+DEFAULT_PROVIDER = "claude"
+MODEL = PROVIDERS[DEFAULT_PROVIDER]
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
 MODES = ("live", "recorded", "recorded_or_live", "fake")
 FAKE_FAILURES = ("error", "timeout", "broken_json")
@@ -77,7 +79,7 @@ class LlmClient:
     mode: str
     responses_dir: Path | None = None
     record: bool = False
-    provider: str = "groq"
+    provider: str = DEFAULT_PROVIDER
     model: str = MODEL
     live_limit: int | None = None
     calls: int = 0
@@ -167,14 +169,14 @@ class LlmClient:
 def make_llm(
     responses_dir, record: bool = False, live_limit: int | None = None
 ) -> LlmClient:
-    """환경 변수 LLM_MODE(없으면 recorded)와 LLM_PROVIDER(없으면 groq)로 호출 객체를 만든다.
+    """환경 변수 LLM_MODE(없으면 recorded)와 LLM_PROVIDER(없으면 claude)로 호출 객체를 만든다.
 
     responses_dir은 묶음 폴더의 responses/다. live_limit은 재생하지 않고 부를 수 있는 횟수다.
     """
     mode = os.environ.get("LLM_MODE", "recorded")
     if mode not in MODES:
         raise ValueError(f"LLM_MODE는 {', '.join(MODES)} 중 하나다 (지금: {mode})")
-    provider = os.environ.get("LLM_PROVIDER", "groq")
+    provider = os.environ.get("LLM_PROVIDER", DEFAULT_PROVIDER)
     if provider not in PROVIDERS:
         raise ValueError(
             f"LLM_PROVIDER는 {', '.join(PROVIDERS)} 중 하나다 (지금: {provider})"

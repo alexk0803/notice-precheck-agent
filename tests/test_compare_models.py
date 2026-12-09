@@ -5,17 +5,31 @@ from dataclasses import replace
 
 import pytest
 
-from agent.llm import LimitReached, LlmError
+from agent.llm import MODEL, LimitReached, LlmError
 from tools import compare_models as cm
+from tools.verify import load_known_gaps
 
 RESPONSES = cm.GOLDSET / "dev" / "responses"
-GAPS = {"dev-mock-n02-wari", "dev-mock-n03-hangaku", "dev-mock-u03-max-rate"}
+# 12/10 비교에서 Groq가 모든 반복에서 놓친 묶음
+GROQ_GAPS = {"dev-mock-n02-wari", "dev-mock-n03-hangaku", "dev-mock-u03-max-rate"}
+# 저장된 응답은 기본 모델(Sonnet) 것만 있다. groq 쪽은 그 응답을 재생한다
+REPLAY_SIDE = replace(cm.SIDES["groq"], model=MODEL)
+
+
+def replay(out):
+    cm.run_side(REPLAY_SIDE, out, mode="recorded", responses_dir=RESPONSES)
 
 
 @pytest.fixture
 def groq_replay(tmp_path):
-    """저장된 Groq 응답으로 groq 쪽을 세 번 돌린 결과 폴더."""
-    cm.run_side(cm.SIDES["groq"], tmp_path, mode="recorded", responses_dir=RESPONSES)
+    """저장된 응답을 groq 쪽으로 세 번 재생하고, GROQ_GAPS를 놓친 것으로 바꿔 12/10 Groq 결과의 모양을 만든 폴더."""
+    replay(tmp_path)
+    rows = rows_of(tmp_path, "groq")
+    write_rows(
+        tmp_path,
+        "groq",
+        [r | {"ok": r["ok"] and r["bundle_id"] not in GROQ_GAPS} for r in rows],
+    )
     return tmp_path
 
 
@@ -39,16 +53,19 @@ def stats_of(out):
     }
 
 
-def test_replay_scores_every_dev_bundle_like_dev_replay(groq_replay):
-    rows = rows_of(groq_replay, "groq")
+def test_replay_scores_every_dev_bundle_like_dev_replay(tmp_path):
+    replay(tmp_path)
+    rows = rows_of(tmp_path, "groq")
     assert len(rows) == 3 * len(cm.dev_paths())
     assert not any(r["bundle_id"].startswith("holdout") for r in rows)
-    groq = stats_of(groq_replay)["groq"]
-    assert groq["complete"] and groq["calls"] == 3 * 18
-    assert len(groq["all_pass"]) == 15
-    assert GAPS.isdisjoint(groq["all_pass"])
-    assert sum(groq["failures"].values()) == 0
-    assert 375 <= groq["tokens"]["median"] <= 590
+    stats = stats_of(tmp_path)["groq"]
+    assert stats["complete"] and stats["calls"] == 3 * 18
+    # 통과는 tests/test_dev_replay.py와 같다. 알려진 틈만 빼고 모두 통과한다
+    llm_bundles = {r["bundle_id"] for r in rows if r["llm_calls"]}
+    assert set(stats["all_pass"]) == llm_bundles - set(load_known_gaps())
+    assert sum(stats["failures"].values()) == 0
+    # 12/10 Sonnet 실측의 호출당 토큰은 907~1,532다
+    assert 900 <= stats["tokens"]["median"] <= 1600
 
 
 def claude_copy(rows, side, fixes=(), breaks=()):
