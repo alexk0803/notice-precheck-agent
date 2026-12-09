@@ -92,6 +92,8 @@
 
 ## 시작하기
 
+VS Code와 노트북을 쓰는 팀원은 [로컬 작업공간·커널 준비](docs/local-vscode-setup.md)를 먼저 따른다.
+
 1. OneDrive처럼 동기화되는 폴더 밖에 클론한다.
 2. Python 3.12를 설치한다.
 3. `.env.example`을 `.env`로 복사한다. 키를 만드는 방법은 [CONTRIBUTING.md](CONTRIBUTING.md)의 "모델과 키"에 있다.
