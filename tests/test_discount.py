@@ -354,3 +354,82 @@ def test_japanese_instruction_matches_the_saved_responses():
     }
     assert current["ja"] in saved
     assert saved <= set(current.values())
+
+
+BREAD = "ほかほかパン"
+WINTER = "冬のセール"
+BREAD_LINE = f"ガチャ「{BREAD}」は「{WINTER}」で30%OFF。"
+
+
+# (공지, 언어, 모델이 돌려준 아이템, 세일, 설정의 아이템, 세일)
+LINKED = [
+    pytest.param(
+        BREAD_LINE, None, f"ガチャ「{BREAD}」", WINTER, BREAD, WINTER, id="일본어 종류"
+    ),
+    pytest.param(
+        f"가챠 「{BREAD}」는 「{KO_SALE}」에서 30% 할인해요!",
+        "ko",
+        f"가챠 「{BREAD}」",
+        KO_SALE,
+        BREAD,
+        KO_SALE,
+        id="한국어 종류",
+    ),
+    pytest.param(
+        f"アイテム「{BREAD}」はイベント『{WINTER}』で30%OFF。",
+        None,
+        f"アイテム「{BREAD}」",
+        f"イベント『{WINTER}』",
+        BREAD,
+        WINTER,
+        id="세일 이름에도 종류",
+    ),
+    pytest.param(
+        BREAD_LINE, None, f"ガチャ「{BREAD}」", None, BREAD, WINTER, id="세일 이름 없음"
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("notice", "lang", "item", "sale", "row_item", "row_sale"), LINKED
+)
+def test_name_with_kind_links_to_the_bracketed_settings_name(
+    notice, lang, item, sale, row_item, row_sale
+):
+    report = check_bundle(
+        bundle(notice, [(row_sale, row_item, 40)], lang=lang),
+        StubLlm({"claims": [claim(sale, item, 30, notice)]}),
+    )
+    [finding] = findings_of(report, "discount")
+    assert finding.status == "critical"
+    assert pair(finding) == {
+        (f"notice[{row_item}/{row_sale}].discount_pct", 30),
+        (f"event_settings[{row_item}/{row_sale}].discount_pct", 40),
+    }
+
+
+@pytest.mark.parametrize(
+    ("notice", "item"),
+    [
+        pytest.param(
+            f"ガチャ「{BREAD}DX」は「{WINTER}」で30%OFF。",
+            f"ガチャ「{BREAD}DX」",
+            id="괄호 안 이름이 설정에 없음",
+        ),
+        pytest.param(
+            f"ガチャ「{BREAD}」「もちもちパン」は「{WINTER}」で30%OFF。",
+            f"ガチャ「{BREAD}」「もちもちパン」",
+            id="괄호가 둘",
+        ),
+    ],
+)
+def test_name_with_kind_stays_unlinked_without_one_configured_bracketed_name(
+    notice, item
+):
+    report = check_bundle(
+        bundle(notice, [(WINTER, BREAD, 40)]),
+        StubLlm({"claims": [claim(WINTER, item, 30, notice)]}),
+    )
+    findings = findings_of(report, "discount")
+    assert {f.status for f in findings} == {"unverifiable"}
+    assert "설정에 같은 판매 조건이 없음" in {f.reason for f in findings}
