@@ -9,9 +9,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import streamlit as st
 
-from agent import check_bundle, make_llm
+from agent import make_llm
 from agent.wording import original_lang, original_text
 from app.handling import Decision, Release, bundle_state, finding_key
+from app.limits import check_within_limits, show_calls_left, show_limit_notice, too_long
 from app.view import (
     CHECK_LABEL,
     CHOICE_HINT,
@@ -294,17 +295,25 @@ with check_tab:
         expected = st.cache_data(load_expected)(SAMPLE_DIR)
         edited = intake(samples, expected)
         if st.button("검수", type="primary"):
-            previous = st.session_state.get("report")
-            st.session_state.previous_verdict = previous.verdict if previous else None
-            st.session_state.report = check_bundle(edited, make_llm(RESPONSES_DIR))
-            st.session_state.report_edited = edited != samples[edited["bundle_id"]]
-            forget_handling()
+            if refusal := too_long(edited):
+                forget_report()
+                st.error(refusal)
+            else:
+                previous = st.session_state.get("report")
+                st.session_state.previous_verdict = (
+                    previous.verdict if previous else None
+                )
+                st.session_state.report = check_within_limits(edited, RESPONSES_DIR)
+                st.session_state.report_edited = edited != samples[edited["bundle_id"]]
+                forget_handling()
+        show_calls_left(RESPONSES_DIR)
 
     with report_column:
         st.header("리포트")
         if "report" in st.session_state:
             st.text_input("담당자", "데모 담당자", key="who")
             report = st.session_state.report
+            show_limit_notice(report)
             show_report(
                 report,
                 st.session_state.previous_verdict,

@@ -22,7 +22,12 @@ DOC_LABEL = {
     "previous_notice": "이전 공지",
     "audience_summary": "발송 대상",
 }
-MODE_LABEL = {"recorded": "저장된 응답", "fake": "가짜 실패", "live": "실제 호출"}
+MODE_LABEL = {
+    "recorded": "저장된 응답",
+    "recorded_or_live": "저장된 응답, 없으면 실제 호출",
+    "fake": "가짜 실패",
+    "live": "실제 호출",
+}
 # 묶음 상태(5.4). 출고 가능과 차단은 리포트의 판정이고, 해제됨은 사람이 차단을 푼 것이다
 STATE_LABEL = {"blocked": "차단", "releasable": "출고 가능", "unblocked": "해제됨"}
 # 맨 위 흐름 띠. 주최 측이 물은 "무엇이 들어오고, AI가 무엇을 판단하고, 어디서 담당자가 확인하는지"
