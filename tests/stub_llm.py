@@ -2,6 +2,8 @@
 
 import json
 
+from agent import llm
+
 
 class StubLlm:
     """정해 둔 응답을 돌려준다. 예외를 넣으면 그것을 올리고, None이면 불리는 것 자체를 실패로 본다."""
@@ -111,7 +113,6 @@ class FakeGroq:
 
 def install_fake_groq(monkeypatch, *steps) -> FakeGroq:
     """실제 Groq 대신 FakeGroq가 답하게 한다. 진짜 연결은 시험을 실패시킨다."""
-    from agent import llm
 
     def no_network(*args, **kwargs):
         raise AssertionError("시험에서 네트워크로 나가면 안 된다")

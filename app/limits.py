@@ -4,7 +4,7 @@
 - Groq 하루 한도. 앱이 세지 않고, 429를 agent/llm.py가 LimitReached로 바꾼다.
 - 문구 하나에 MAX_WORDING_CHARS자. 넘으면 검수하지 않는다.
 
-호출 상한에 닿은 검수는 할인율이 확인 불가가 되어 차단되고, 화면 위에 LIMIT_MESSAGE를 띄운다.
+호출 상한에 닿은 검수는 할인율이 확인 불가가 되어 차단되고, 리포트 위에 LIMIT_MESSAGE를 띄운다.
 """
 
 from pathlib import Path
