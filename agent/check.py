@@ -83,12 +83,18 @@ def covering(*refs: str) -> set[str]:
 def check_bundle(bundle: dict, llm: LlmClient) -> Report:
     """모든 검사를 돌리고 묶음 판정을 붙인다. LLM 말고는 밖과 주고받지 않는다."""
     started = time.monotonic()
-    calls, tokens = llm.calls, llm.total_tokens
+    calls, tokens, live_calls = llm.calls, llm.total_tokens, llm.live_calls
     findings = tuple(f for check in CHECKS for f in check(bundle, llm))
     return Report(
         bundle_id=bundle["bundle_id"],
         verdict=verdict_of(findings),
         findings=findings,
         elapsed_seconds=round(time.monotonic() - started, 2),
-        llm=LlmUsage(llm.mode, llm.model, llm.calls - calls, llm.total_tokens - tokens),
+        llm=LlmUsage(
+            llm.mode,
+            llm.model,
+            llm.calls - calls,
+            llm.total_tokens - tokens,
+            llm.live_calls - live_calls,
+        ),
     )

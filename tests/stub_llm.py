@@ -14,6 +14,7 @@ class StubLlm:
     def __init__(self, reply=None):
         self.reply = reply
         self.calls = 0
+        self.live_calls = 0
         self.total_tokens = 0
 
     def extract(self, instruction, text):

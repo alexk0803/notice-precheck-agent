@@ -259,13 +259,15 @@ def flow_line(state: str | None) -> str:
 
 
 def usage_line(report: Report) -> str:
-    """검수 비용 한 줄. 저장된 응답을 재생했으면 시간이 실제 처리 시간이 아니라고 앞에 적는다."""
+    """검수 비용 한 줄. 저장된 응답만 재생했으면 시간이 실제 처리 시간이 아니라고 앞에 적고,
+    recorded_or_live에서 실제로 부른 호출이 있으면 그 수를 같이 적는다."""
     llm = report.llm
-    line = (
-        f"검수 시간 {report.elapsed_seconds:.2f}초 · LLM 호출 {llm.calls}회 · "
-        f"토큰 {llm.total_tokens:,}"
-    )
-    return f"{MODE_LABEL['recorded']} 재생 · {line}" if llm.mode == "recorded" else line
+    calls = f"LLM 호출 {llm.calls}회"
+    if llm.mode == "recorded_or_live" and llm.live_calls:
+        calls += f"(실제 호출 {llm.live_calls}회)"
+    line = f"검수 시간 {report.elapsed_seconds:.2f}초 · {calls} · 토큰 {llm.total_tokens:,}"
+    replayed_only = llm.mode in ("recorded", "recorded_or_live") and not llm.live_calls
+    return f"{MODE_LABEL['recorded']} 재생 · {line}" if replayed_only else line
 
 
 def field_of(ref: str) -> str:

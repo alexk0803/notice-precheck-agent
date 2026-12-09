@@ -20,6 +20,10 @@ def reasons(at: AppTest) -> list[str]:
     return [t.value for t in at.text if t.value.startswith("이유: ")]
 
 
+def cost_line(at: AppTest) -> str:
+    return next(c for c in captions(at) if "검수 시간" in c)
+
+
 def calls_left(at: AppTest) -> str:
     return next(c for c in captions(at) if "남은 실제 호출" in c).rpartition(": ")[2]
 
@@ -149,11 +153,15 @@ def test_demo_replays_sample_and_calls_live_for_new_wording(demo):
     assert reasons(at) == ["이유: 공지는 30%, 설정은 10%"]
     assert groq.requests == []
     assert calls_left(at) == f"{SESSION_LIVE_CALLS}/{SESSION_LIVE_CALLS}번"
+    assert cost_line(at).startswith("저장된 응답 재생 · ")
 
     check(set_notice(at, POPEYE_NOTICE.replace("30", "35")))
     assert reasons(at) == ["이유: 공지는 35%, 설정은 10%"]
     assert len(groq.requests) == 1
     assert calls_left(at) == f"{SESSION_LIVE_CALLS - 1}/{SESSION_LIVE_CALLS}번"
+    # 실제로 부른 검수는 재생 표시 없이 실제 호출 수를 적는다
+    assert cost_line(at).startswith("검수 시간 ")
+    assert "LLM 호출 1회(실제 호출 1회)" in cost_line(at)
 
 
 def test_demo_limit_blocks_new_wording_but_samples_keep_working(demo):
