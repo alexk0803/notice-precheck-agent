@@ -124,8 +124,11 @@ def show_report(report, previous_verdict):
 
 st.set_page_config(page_title="출고 전 검수", layout="wide")
 st.title("이벤트 공지 출고 전 검수")
-mode = make_llm(RESPONSES_DIR).mode
-st.markdown(f":gray-badge[샘플 데이터] :blue-badge[{MODE_LABEL[mode]}]")
+# 어느 호출 방식과 모델로 검수하는지 늘 보인다
+llm = make_llm(RESPONSES_DIR)
+st.markdown(
+    f":gray-badge[샘플 데이터] :blue-badge[{MODE_LABEL[llm.mode]} · {llm.model}]"
+)
 
 # 접수는 왼쪽, 리포트는 오른쪽. 고치고 다시 검수하는 동안 리포트가 같은 화면에 남는다
 intake_column, report_column = st.columns(2, gap="large")
