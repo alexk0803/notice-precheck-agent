@@ -1,10 +1,12 @@
 """화면이 쓰는 순수 함수. Streamlit을 부르지 않아서 시험에서 바로 불러 쓴다."""
 
 import copy
+import json
 from datetime import date, datetime
 from pathlib import Path
 
-from agent import Finding, Side, load_bundle
+from agent import Finding, Report, Side, load_bundle
+from agent.check import covering
 from agent.weekday import KO_WEEKDAYS
 from agent.wording import original_lang
 
@@ -133,15 +135,48 @@ def load_samples(folder: Path) -> dict[str, dict]:
     return {b["bundle_id"]: b for b in bundles}
 
 
+def load_expected(folder: Path) -> dict[str, dict]:
+    """샘플 폴더의 기준 답안을 bundle_id로 읽는다. 개발용 묶음 폴더만 넘긴다."""
+    answers = (
+        json.loads(p.read_text(encoding="utf-8"))
+        for p in sorted(folder.glob("*.expected.json"))
+    )
+    return {a["bundle_id"]: a for a in answers}
+
+
+def expected_line(expected: dict) -> str:
+    """기준 답안의 판정. "기준: 차단 · 정가", "기준: 출고 가능", "기준: 확인 불가".
+
+    어긋난 쌍은 맡은 검사 이름으로, 맡은 검사가 없으면 항목 이름으로 쓴다. 경고는 앞에 "경고"를 붙인다.
+    빠진 곳만 있는 묶음은 차단 대신 "확인 불가"만 쓴다.
+    """
+    mismatches, missing = expected["mismatches"], expected["missing"]
+    parts = [] if missing and not mismatches else [STATE_LABEL[expected["verdict"]]]
+    for mismatch in mismatches:
+        refs = [side["ref"] for side in mismatch["sides"]]
+        checks = sorted(covering(*refs))
+        name = CHECK_LABEL[checks[0]] if checks else FIELD_LABEL[field_of(refs[0])]
+        label = name if mismatch["severity"] == "critical" else f"경고 {name}"
+        if label not in parts:
+            parts.append(label)
+    if missing:
+        parts.append("확인 불가")
+    return "기준: " + " · ".join(parts)
+
+
 def first_sample_index(bundle_ids: list[str]) -> int:
     """처음 고를 샘플의 위치. FIRST_SAMPLE이 없으면 맨 앞 샘플이다."""
     return bundle_ids.index(FIRST_SAMPLE) if FIRST_SAMPLE in bundle_ids else 0
 
 
-def sample_label(bundle: dict) -> str:
-    """ "[한국어] 겨울맞이 감사 세일 (dev-ko-winter-sale)"처럼 원문 언어를 앞에 붙인다."""
+def sample_label(bundle: dict, expected: dict | None = None) -> str:
+    """ "[한국어] 겨울맞이 감사 세일 (dev-ko-winter-sale) · 기준: 차단 · 할인율 · 요일".
+
+    원문 언어를 앞에, 기준 답안이 있으면 그 판정을 뒤에 붙인다.
+    """
     lang = LANG_LABEL[original_lang(bundle)]
-    return f"[{lang}] {bundle['event_name']} ({bundle['bundle_id']})"
+    label = f"[{lang}] {bundle['event_name']} ({bundle['bundle_id']})"
+    return f"{label} · {expected_line(expected)}" if expected else label
 
 
 def setting_row_name(bundle: dict, row: dict) -> str:
@@ -216,6 +251,16 @@ def flow_line(state: str | None) -> str:
             color = "gray"
         badges.append(f":{color}-badge[{step}]")
     return " → ".join(badges)
+
+
+def usage_line(report: Report) -> str:
+    """검수 비용 한 줄. 저장된 응답을 재생했으면 시간이 실제 처리 시간이 아니라고 앞에 적는다."""
+    llm = report.llm
+    line = (
+        f"검수 시간 {report.elapsed_seconds:.2f}초 · LLM 호출 {llm.calls}회 · "
+        f"토큰 {llm.total_tokens:,}"
+    )
+    return f"{MODE_LABEL['recorded']} 재생 · {line}" if llm.mode == "recorded" else line
 
 
 def field_of(ref: str) -> str:

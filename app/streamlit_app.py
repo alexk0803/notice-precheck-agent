@@ -28,16 +28,19 @@ from app.view import (
     WORDING_DOCS,
     cards,
     edited_bundle,
+    expected_line,
     first_sample_index,
     flow_line,
     headline,
     item_line,
+    load_expected,
     load_samples,
     period_text,
     quote_text,
     sample_label,
     setting_row_name,
     side_source,
+    usage_line,
     value_text,
 )
 
@@ -127,14 +130,14 @@ def setting_input(field: str, label: str, value, key: str):
     )
 
 
-def intake(samples: dict[str, dict]) -> dict:
+def intake(samples: dict[str, dict], expected: dict[str, dict]) -> dict:
     """샘플을 고르고 문구와 설정을 고친다. 검사할 묶음(고친 사본)을 돌려준다."""
     bundle_ids = list(samples)
     bundle_id = st.selectbox(
         "샘플 묶음",
         bundle_ids,
         index=first_sample_index(bundle_ids),
-        format_func=lambda i: sample_label(samples[i]),
+        format_func=lambda i: sample_label(samples[i], expected.get(i)),
         key="sample",
         on_change=forget_report,
     )
@@ -211,9 +214,14 @@ def show_handling(finding):
     show_refusal(card)
 
 
-def show_report(report, previous_verdict):
+def show_report(report, previous_verdict, expected: dict | None):
     state = current_state()
     STATE_ALERT[state](headline(state, previous_verdict, report.findings))
+    st.caption(usage_line(report))
+    if expected:
+        # 기준 답안은 고치기 전 샘플의 답이라, 고친 묶음이면 그렇다고 적는다
+        note = " (고치기 전 샘플의 답이에요)" if st.session_state.report_edited else ""
+        st.caption(expected_line(expected) + note)
     if release := st.session_state.release:
         st.text(
             f"해제: {release.who} · {release.at:%m-%d %H:%M} KST · 사유: {release.reason}"
@@ -282,18 +290,26 @@ with check_tab:
     intake_column, report_column = st.columns(2, gap="large")
     with intake_column:
         st.header("접수")
-        edited = intake(st.cache_data(load_samples)(SAMPLE_DIR))
+        samples = st.cache_data(load_samples)(SAMPLE_DIR)
+        expected = st.cache_data(load_expected)(SAMPLE_DIR)
+        edited = intake(samples, expected)
         if st.button("검수", type="primary"):
             previous = st.session_state.get("report")
             st.session_state.previous_verdict = previous.verdict if previous else None
             st.session_state.report = check_bundle(edited, make_llm(RESPONSES_DIR))
+            st.session_state.report_edited = edited != samples[edited["bundle_id"]]
             forget_handling()
 
     with report_column:
         st.header("리포트")
         if "report" in st.session_state:
             st.text_input("담당자", "데모 담당자", key="who")
-            show_report(st.session_state.report, st.session_state.previous_verdict)
+            report = st.session_state.report
+            show_report(
+                report,
+                st.session_state.previous_verdict,
+                expected.get(report.bundle_id),
+            )
         else:
             st.caption("샘플을 고르고 검수를 누르면 여기에 리포트가 나와요.")
         show_log()
