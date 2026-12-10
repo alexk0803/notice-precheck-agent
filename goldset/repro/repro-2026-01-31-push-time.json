@@ -1,0 +1,27 @@
+{
+  "bundle_id": "repro-2026-01-31-push-time",
+  "event_name": "開始前キャンペーンのPUSH誤案内",
+  "wording": {
+    "notice": {
+      "ja": "本日12:00からキャンペーン開催中！今すぐ参加しよう。",
+      "ko": "오늘 12:00부터 캠페인 진행 중! 지금 바로 참여하세요."
+    }
+  },
+  "event_settings": {
+    "schedule": [
+      {
+        "label": "キャンペーン開始",
+        "at": "2026-01-31T18:00:00+09:00"
+      }
+    ]
+  },
+  "source": {
+    "date": "2026-01-31",
+    "title": "開始前キャンペーンのPUSH誤案内"
+  },
+  "fabricated": [
+    "event_name",
+    "wording.push",
+    "event_settings.schedule"
+  ]
+}

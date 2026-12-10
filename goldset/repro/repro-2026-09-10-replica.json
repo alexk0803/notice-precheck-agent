@@ -1,0 +1,35 @@
+{
+  "bundle_id": "repro-2026-09-10-replica",
+  "event_name": "レプリカ対象外アイテムの設定",
+  "wording": {
+    "notice": {
+      "ja": "【レプリカ対象アイテム】\n「しずくの和傘」はレプリカ可能です。",
+      "ko": "【레플리카 대상 아이템】\n「물방울 일본 우산」은 레플리카할 수 있습니다."
+    }
+  },
+  "event_settings": {
+    "items": [
+      {
+        "item_id": "item-water-umbrella",
+        "replica_allowed": true
+      }
+    ]
+  },
+  "item_info": [
+    {
+      "item_id": "item-water-umbrella",
+      "name": "しずくの和傘",
+      "replica_eligible": false
+    }
+  ],
+  "source": {
+    "date": "2026-09-10",
+    "title": "レプリカ対象外アイテムの設定"
+  },
+  "fabricated": [
+    "event_name",
+    "wording.notice",
+    "event_settings.items",
+    "item_info"
+  ]
+}

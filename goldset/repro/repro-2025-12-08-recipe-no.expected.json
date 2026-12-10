@@ -1,0 +1,21 @@
+{
+  "bundle_id": "repro-2025-12-08-recipe-no",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[雲のソファ].recipe_no",
+          "value": "2951"
+        },
+        {
+          "ref": "item_info[雲のソファ].recipe_no",
+          "value": "2591"
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2025-12-08"
+}

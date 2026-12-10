@@ -1,0 +1,24 @@
+{
+  "bundle_id": "repro-2026-02-02-vip-privilege",
+  "event_name": "VIP特典の記載漏れ",
+  "wording": {
+    "notice": {
+      "ja": "【VIP特典】\n限定アイテムを受け取れます。",
+      "ko": "【VIP 특전】\n한정 아이템을 받을 수 있습니다."
+    }
+  },
+  "event_settings": {},
+  "previous_notice": {
+    "ja": "【VIP特典】\n限定アイテムを受け取れます。専用ショップを利用できます。イベント先行参加ができます。",
+    "ko": "【VIP 특전】\n한정 아이템을 받을 수 있습니다. 전용 상점을 이용할 수 있습니다. 이벤트에 먼저 참여할 수 있습니다."
+  },
+  "source": {
+    "date": "2026-02-02",
+    "title": "VIP特典の記載漏れ"
+  },
+  "fabricated": [
+    "event_name",
+    "wording.notice",
+    "previous_notice"
+  ]
+}

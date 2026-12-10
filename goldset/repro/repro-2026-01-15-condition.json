@@ -1,0 +1,28 @@
+{
+  "bundle_id": "repro-2026-01-15-condition",
+  "event_name": "追加内容の条件誤記",
+  "wording": {
+    "notice": {
+      "ja": "【イベントのお知らせ】\n特典の対象条件はシルバーランクです。",
+      "ko": "【이벤트 안내】\n특전 대상 조건은 실버 등급입니다."
+    }
+  },
+  "event_settings": {
+    "unlock_conditions": [
+      {
+        "target": "特典",
+        "condition": "プラチナランク"
+      }
+    ]
+  },
+  "source": {
+    "date": "2026-01-15",
+    "title": "追加内容の条件誤記"
+  },
+  "fabricated": [
+    "event_name",
+    "wording.notice",
+    "event_settings.unlock_conditions",
+    "source.title"
+  ]
+}

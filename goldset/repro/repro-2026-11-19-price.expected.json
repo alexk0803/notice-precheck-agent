@@ -1,0 +1,21 @@
+{
+  "bundle_id": "repro-2026-11-19-price",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "event_settings[星降るランタン].price",
+          "value": 200
+        },
+        {
+          "ref": "item_info[星降るランタン].list_price",
+          "value": 1000
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2026-11-19"
+}

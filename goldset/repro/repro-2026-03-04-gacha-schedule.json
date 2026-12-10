@@ -1,0 +1,27 @@
+{
+  "bundle_id": "repro-2026-03-04-gacha-schedule",
+  "event_name": "期間限定ガチャの常設切替漏れ",
+  "wording": {
+    "notice": {
+      "ja": "「星空のティールーム」は3/4から常設ガチャになります。",
+      "ko": "「별하늘 티룸」은 3월 4일부터 상설 가챠가 됩니다."
+    }
+  },
+  "event_settings": {
+    "schedule": [
+      {
+        "label": "星空のティールーム",
+        "at": "2026-03-04T00:00:00+09:00"
+      }
+    ]
+  },
+  "source": {
+    "date": "2026-03-04",
+    "title": "期間限定ガチャの常設切替漏れ"
+  },
+  "fabricated": [
+    "event_name",
+    "wording.notice",
+    "event_settings.schedule"
+  ]
+}

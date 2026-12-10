@@ -1,0 +1,21 @@
+{
+  "bundle_id": "repro-2026-03-04-gacha-schedule",
+  "verdict": "blocked",
+  "mismatches": [
+    {
+      "sides": [
+        {
+          "ref": "notice[星空のティールーム].schedule",
+          "value": "2026-03-04から常設へ切替"
+        },
+        {
+          "ref": "event_settings[星空のティールーム].schedule",
+          "value": "切替設定なし（期間限定のまま）"
+        }
+      ],
+      "severity": "critical"
+    }
+  ],
+  "missing": [],
+  "case": "2026-03-04"
+}

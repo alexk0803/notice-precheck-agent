@@ -1,0 +1,27 @@
+{
+  "bundle_id": "repro-2026-08-31-mission-tag",
+  "event_name": "おすすめタグとミッション条件の不一致",
+  "wording": {
+    "notice": {
+      "ja": "投稿には #ポケコロ15周年記念 を付けてください。",
+      "ko": "게시물에 #포케코로15주년기념 을 붙여 주세요."
+    }
+  },
+  "event_settings": {
+    "missions": [
+      {
+        "mission_id": "post-mission",
+        "tag": "#ポケコロ15周年"
+      }
+    ]
+  },
+  "source": {
+    "date": "2026-08-31",
+    "title": "おすすめタグとミッション条件の不一致"
+  },
+  "fabricated": [
+    "event_name",
+    "wording.notice",
+    "event_settings.missions"
+  ]
+}

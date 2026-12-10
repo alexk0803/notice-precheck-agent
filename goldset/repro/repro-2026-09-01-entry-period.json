@@ -1,0 +1,29 @@
+{
+  "bundle_id": "repro-2026-09-01-entry-period",
+  "event_name": "応募フォームの期間誤記",
+  "wording": {
+    "notice": {
+      "ja": "【応募フォーム】\n応募期間：9/11～9/15",
+      "ko": "【응모 폼】\n응모 기간: 9/11~9/15"
+    },
+    "entry_form": {
+      "ja": "【開催期間】\n応募期間：9/1～9/5",
+      "ko": "【개최 기간】\n응모 기간: 9/1~9/5"
+    }
+  },
+  "event_settings": {
+    "period": {
+      "start": "2026-09-01T00:00:00+09:00",
+      "end": "2026-09-05T23:59:00+09:00"
+    }
+  },
+  "source": {
+    "date": "2026-09-01",
+    "title": "応募フォームの期間誤記"
+  },
+  "fabricated": [
+    "event_name",
+    "wording.entry_form",
+    "event_settings.period"
+  ]
+}

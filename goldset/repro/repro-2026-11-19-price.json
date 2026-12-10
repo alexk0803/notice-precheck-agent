@@ -1,0 +1,35 @@
+{
+  "bundle_id": "repro-2026-11-19-price",
+  "event_name": "販売予定アイテムの価格設定",
+  "wording": {
+    "notice": {
+      "ja": "【販売予定アイテム】\n「星降るランタン」の販売価格：1,000ドナ",
+      "ko": "【판매 예정 아이템】\n「별 내리는 랜턴」의 판매 가격: 1,000도나"
+    }
+  },
+  "event_settings": {
+    "prices": [
+      {
+        "item_id": "item-star-lantern",
+        "price": 200
+      }
+    ]
+  },
+  "item_info": [
+    {
+      "item_id": "item-star-lantern",
+      "name": "星降るランタン",
+      "list_price": 1000
+    }
+  ],
+  "source": {
+    "date": "2026-11-19",
+    "title": "販売予定アイテムの価格設定"
+  },
+  "fabricated": [
+    "event_name",
+    "wording.notice",
+    "event_settings.prices",
+    "item_info"
+  ]
+}
