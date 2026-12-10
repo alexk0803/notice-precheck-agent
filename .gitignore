@@ -30,3 +30,6 @@ desktop.ini
 
 # 노트북 로컬 실행 기록
 .ipynb_checkpoints/
+
+# 마지막 평가의 가린 묶음별 리포트와 응답
+eval/private/
