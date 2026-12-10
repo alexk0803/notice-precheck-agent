@@ -89,3 +89,13 @@ def test_dev_price_incident_is_blocked_with_expected_pair():
         ({(s["ref"], s["value"]) for s in m["sides"]}, m["severity"])
         for m in expected["mismatches"]
     ]
+
+
+def test_sale_target_in_brackets_still_skips_the_item():
+    # 할인 검사는 세일 대상의 「」를 벗겨 읽는다. 정가 검사도 같은 이름으로 봐야 세일 아이템을 막지 않는다
+    sale = ("春セール", "「ハンモック」", 80)
+    stub = StubLlm({"claims": [claim("春セール", "ハンモック", 80, "80%OFF")]})
+    made = item_bundle([HAMMOCK], prices=[("item-1", 200)], sales=[sale])
+    made["wording"]["notice"]["ja"] = "春セール「ハンモック」80%OFF"
+    _, findings, _ = run(made, stub)
+    assert findings == []
