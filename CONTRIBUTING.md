@@ -116,18 +116,19 @@ PR과 `main` push마다 `.github/workflows/checks.yml`이 돈다.
 
 화면은 키 없이 `recorded`와 `fake`로 만든다. C는 예외 처리를 `fake`로 시험한다.
 
-모델은 환경 변수 `LLM_PROVIDER`로 고른다. 기본은 `claude`로, 대회 계정의 Claude Code 헤드리스(`claude -p`)가 `claude-sonnet-5-5`를 부른다. `groq`는 Groq API의 `openai/gpt-oss-120b`다. 어느 쪽이든 `live`일 때만 실제로 부른다. 고른 이유는 구현 계획서 2.1의 "Groq와 Claude 모델 비교 (12/10)"에 있다.
+모델은 환경 변수 `LLM_PROVIDER`로 고른다. `claude`는 대회 계정의 Claude Code 헤드리스(`claude -p`)가 `claude-sonnet-5-5`를 부르고, `groq`는 Groq API의 `openai/gpt-oss-120b`다. 값이 없을 때의 기본은 쓰는 곳마다 다르다. 평가, 도구, CLI(`python -m agent`)는 `claude`(`agent/llm.py`의 `DEFAULT_PROVIDER`)이고, 데모 화면은 `groq`(`app/limits.py`의 `DEMO_PROVIDER`)다. 어느 쪽이든 `live`일 때만 실제로 부른다. 고른 이유는 구현 계획서 2.1의 "Groq와 Claude 모델 비교 (12/10)"와 "데모 기본 모델 비교"에 있다.
 
 ### 저장된 응답
 
 - (모델, 지시문 버전, 문구) 조합으로 찾는다. 모델이나 지시문이 바뀌면 예전 응답은 쓰이지 않는다.
-- 기본 모델의 응답 한 벌만 둔다. `LLM_PROVIDER=groq`로 재생하면 찾는 응답이 없어 확인 불가가 된다.
-- 새 응답은 팀장 컴퓨터에서 `LLM_MODE=live`로 `python -m agent <묶음 파일> --record`를 돌려 기록한다. Claude는 거기서만 부를 수 있다("모델과 키").
+- 개발용 묶음은 두 모델의 응답을 나란히 둔다. 평가와 자동 검사는 Sonnet 응답을, 데모는 Groq 응답을 재생한다. 모델마다 자기 응답만 찾으므로 섞이지 않는다.
+- Sonnet 응답은 팀장 컴퓨터에서 `LLM_MODE=live`로 `python -m agent <묶음 파일> --record`를 돌려 기록한다. Claude는 거기서만 부를 수 있다("모델과 키"). Groq 응답은 같은 명령에 `LLM_PROVIDER=groq`를 더해 기록한다.
+- LLM을 부르는 개발용 묶음을 더하거나 지시문을 바꾸면 두 모델의 응답을 모두 기록한다. Groq 응답이 없으면 데모의 그 샘플은 재생되지 않는다.
 - 묶음과 같은 폴더의 `responses/`에 둔다.
 
 ### 모델과 키
 
-대회는 API 크레딧을 주지 않는다. 12/8에 Groq 무료 플랜의 `openai/gpt-oss-120b`로 정했다. 12/9에 대회 계정의 Claude Code 헤드리스(Haiku 5.5)를 대안으로 더했다. 운영팀이 12/8에 "Claude Code 헤드리스 모드로 호출하여 기능을 구현해도 무방합니다"라고 답했다. 12/10에 팀장이 기본을 Claude Sonnet 5.5(`claude-sonnet-5-5`)로 바꿨다. 개발용 18묶음을 3번씩 돌려 모든 반복에서 통과한 묶음이 Groq 14개, Sonnet 17개였고, Groq는 분당 토큰 한도에 31번 걸렸다. 비교 결과와 이유는 구현 계획서 2장에 있다.
+대회는 API 크레딧을 주지 않는다. 12/8에 Groq 무료 플랜의 `openai/gpt-oss-120b`로 정했다. 12/9에 대회 계정의 Claude Code 헤드리스(Haiku 5.5)를 대안으로 더했다. 운영팀이 12/8에 "Claude Code 헤드리스 모드로 호출하여 기능을 구현해도 무방합니다"라고 답했다. 12/10에 팀장이 평가 기본을 Claude Sonnet 5.5(`claude-sonnet-5-5`)로 바꿨다. 개발용 18묶음을 3번씩 돌려 모든 반복에서 통과한 묶음이 Groq 14개, Sonnet 17개였고, Groq는 분당 토큰 한도에 31번 걸렸다. 같은 날 데모 기본은 Groq로 두기로 했다. 데모 서버에 claude CLI가 없고, 켜면 공개 방문자 호출이 팀장 구독을 쓰기 때문이다. 비교 결과와 이유는 구현 계획서 2장에 있다.
 
 - 모델 이름은 코드의 설정 한 곳(`agent/llm.py`의 `PROVIDERS`)에만 적는다. 12/10에 바꾼 뒤로는 12/12 고정까지 바꾸지 않는다.
 - **Claude는 팀장 컴퓨터에서만 부른다(12/10 결정).** Claude 토큰을 나눠 주지 않기 때문이다. 그래서 새 저장된 응답은 팀장 컴퓨터에서 기록하고, 가린 묶음의 마지막 평가도 거기서 돌린다. A(구보민)는 저장된 응답을 재생해서 채점한다.
@@ -135,29 +136,29 @@ PR과 `main` push마다 `.github/workflows/checks.yml`이 돈다.
 
 | 키 | 계정 | 쓰는 곳 |
 | --- | --- | --- |
-| Claude 로그인과 토큰 | 김진현의 대회 Claude 계정 | 기본 모델. 새 응답 기록, 마지막 평가, Claude로 켠 데모 |
+| Claude 로그인과 토큰 | 김진현의 대회 Claude 계정 | 평가 모델. Sonnet 응답 기록, 마지막 평가, 로컬에서 켠 데모 백업 |
 | A 평가 키 | 구보민의 Groq 무료 계정 | 예비. `LLM_PROVIDER=groq`로 바꿨을 때의 평가 |
 | C 평가 키 | 김경훈의 Groq 무료 계정 | 예비. `LLM_PROVIDER=groq`로 바꿨을 때의 평가 |
 | B 개발 키 | 김진현의 Groq 무료 계정 | Groq로 하는 개발과 수동 확인 |
-| 데모 키 | 김진현의 같은 계정, 다른 키 | Groq로 켠 데모의 새 문구. 12/12 고정 뒤에는 개발 호출이 없어서 데모가 한도를 혼자 쓴다 |
+| 데모 키 | 김진현의 같은 계정, 다른 키 | 데모의 새 문구. 12/12 고정 뒤에는 개발 호출이 없어서 데모가 한도를 혼자 쓴다 |
 
 - Groq에 결제 수단을 등록하지 않는다. 등록하지 않으면 유료 플랜으로 바뀌지 않고, 한도를 넘은 요청은 429로 거절된다.
-- 예비: Claude를 못 쓰게 되면(사용 한도에 걸리거나 대회 계정을 못 쓰게 되면) `LLM_PROVIDER=groq`로 바꾼다. 저장된 응답은 Sonnet 것뿐이라, 바꾸면 Groq로 다시 기록해야 재생된다. 대회 계정은 12월 말까지 쓸 수 있어서 충전하지 않는다.
-- 대회 계정은 사람마다 Claude나 Codex 중 하나다. Claude 헤드리스는 로그인한 `claude` CLI나 `CLAUDE_CODE_OAUTH_TOKEN`으로 인증한다. 토큰은 팀장이 `claude setup-token`으로 만들어 자기 `.env`와 Streamlit Secrets에만 넣는다. 팀원에게 나눠 주면 계정 공유가 되므로 나눠 주지 않는다.
+- 예비: Claude를 못 쓰게 되면(사용 한도에 걸리거나 대회 계정을 못 쓰게 되면) `LLM_PROVIDER=groq`로 바꾼다. 개발용 묶음은 Groq 응답도 있어서 다시 기록하지 않고 재생된다. 대회 계정은 12월 말까지 쓸 수 있어서 충전하지 않는다.
+- 대회 계정은 사람마다 Claude나 Codex 중 하나다. Claude 헤드리스는 로그인한 `claude` CLI나 `CLAUDE_CODE_OAUTH_TOKEN`으로 인증한다. 토큰은 팀장이 `claude setup-token`으로 만들어 자기 `.env`에만 넣는다. 데모 서버(Streamlit Secrets)에는 넣지 않는다. 팀원에게 나눠 주면 계정 공유가 되므로 나눠 주지 않는다.
 - 키는 각자 `.env`에만 둔다(`.env.example` 참고). 단체방, 이슈, PR에는 올리지 않는다. 데모 키는 Streamlit 앱 설정의 Secrets에만 넣는다.
 - 대회가 끝나면 Groq 키와 Claude 토큰을 모두 폐기한다.
 
 ### 데모
 
+- 데모의 기본 모델은 Groq `openai/gpt-oss-120b`다(12/10 팀장 결정). 평가 기본(Sonnet)과 따로 `app/limits.py`의 `DEMO_PROVIDER`에 둔다. `claude -p`는 데모의 백업이고, 로컬에서 `LLM_PROVIDER=claude`로만 켠다. 이유는 구현 계획서 2.1 "데모 기본 모델 비교"에 있다.
 - 샘플 묶음은 저장된 응답을 재생하고, 화면에 "저장된 응답"이라고 표시한다. 시연의 "설정을 고친다 → 재검사"도 문구가 그대로라 재생으로 돈다.
 - 새 문구는 실제로 호출하고, 상한 셋을 둔다. 상한에 닿으면 그 묶음은 확인 불가로 끝난다.
-  - 하루: 공급자의 한도. Groq면 데모 키의 하루 한도이고, 다 쓰면 429가 오고 화면에 "오늘 실제 호출 한도를 다 썼어요"라고 보여 준다. Claude는 팀장 계정의 사용 한도를 나눠 쓰고, 다 쓰면 호출 실패로 확인 불가가 된다.
+  - 하루: 공급자의 한도. 기본(Groq)은 데모 키의 하루 한도이고, 다 쓰면 429가 오고 화면에 "오늘 실제 호출 한도를 다 썼어요"라고 보여 준다. 로컬에서 켠 Claude 백업은 팀장 계정의 사용 한도를 나눠 쓰고, 다 쓰면 호출 실패로 확인 불가가 된다.
   - 방문자 한 명(세션): 실제 호출 검수 5번.
   - 문구 하나: 2,000자.
 - 앱이 하루 횟수를 직접 세지 않는다. Streamlit은 재시작하면 실행 중에 쓴 파일이 남는다는 보장이 없다.
-- 기본 방식은 `recorded`라, Secrets를 바꾸기 전에는 데모가 실제로 호출하지 않는다. 기본 모델(Sonnet)의 저장된 응답을 재생하고, claude 실행 파일이 없어도 된다. 팀장이 Streamlit Secrets에 아래 값을 넣으면 실제 호출이 켜진다. Secrets에서 `[표 이름]` 아래가 아닌 맨 위에 둔 값만 앱이 환경 변수로 읽는다.
-  - Claude로 켤 때: `LLM_MODE = "recorded_or_live"`와 `CLAUDE_CODE_OAUTH_TOKEN`. 서버에 claude 실행 파일이 있어야 한다(구현 계획서 2.1 "데모 서버").
-  - Groq로 켤 때: `LLM_MODE = "recorded_or_live"`, `LLM_PROVIDER = "groq"`, `GROQ_API_KEY`(데모 키). 기본이 claude라 `LLM_PROVIDER`를 빼면 Groq 키를 넣어도 claude를 부른다. 샘플 묶음의 저장된 응답은 Sonnet 것이라 Groq로는 재생되지 않고, 샘플 검수도 실제 호출로 접속마다 5번에 든다.
+- 기본 방식은 `recorded`라, Secrets를 바꾸기 전에는 데모가 실제로 호출하지 않는다. Groq의 저장된 응답을 재생하고, 키가 없어도 된다. 실제 호출을 켜려면 팀장이 Streamlit Secrets에 `LLM_MODE = "recorded_or_live"`와 `GROQ_API_KEY`(데모 키)를 넣는다. `LLM_PROVIDER`는 넣지 않는다. 샘플 묶음은 그대로 Groq 응답을 재생하고, 새 문구만 실제로 부른다. Secrets에서 `[표 이름]` 아래가 아닌 맨 위에 둔 값만 앱이 환경 변수로 읽는다.
+- 백업: 로컬에서 `LLM_PROVIDER=claude`로 띄우면 샘플 묶음은 Sonnet 응답을 재생하고, 새 문구는 그 컴퓨터의 `claude -p`로 부른다. 데모 서버에서는 켜지 않는다.
 - 상한은 `app/limits.py`에, Groq 하루 한도를 알아보는 규칙(429의 `retry-after`가 호출 시간 상한 50초보다 길다)은 `agent/llm.py`에 있다.
 - 데모가 재생하는 응답은 `v1.0` 커밋의 마지막 평가에서 기록한 것만 쓴다.
 

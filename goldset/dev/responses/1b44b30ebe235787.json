@@ -1,0 +1,22 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "instruction_sha256": "b5c6ca60e3c46169359cbde3b21287a16ce5d5401df90d0c479fd8c2e8f8638e",
+  "text": "■春待ちセール\n「春待ちセール」で「つぼみのヘアピン」が2割引、「はるかぜのワンピース」が3割引！\n■開催期間\n2027/2/19(金)15:00～2/26(金)14:59",
+  "response": {
+    "claims": [
+      {
+        "target": "つぼみのヘアピン",
+        "sale_type": "春待ちセール",
+        "discount_pct": 20,
+        "evidence": "「春待ちセール」で「つぼみのヘアピン」が2割引"
+      },
+      {
+        "target": "はるかぜのワンピース",
+        "sale_type": "春待ちセール",
+        "discount_pct": 30,
+        "evidence": "「春待ちセール」で「はるかぜのワンピース」が3割引"
+      }
+    ]
+  },
+  "total_tokens": 484
+}

@@ -219,7 +219,7 @@ def test_make_llm_picks_provider(monkeypatch, tmp_path, provider, model):
 
 
 def test_default_replays_saved_responses_without_claude_cli(monkeypatch):
-    """배포한 데모는 LLM Secrets 없이 기본값(recorded, claude)으로 돈다. claude CLI가 없어도 저장된 응답을 재생한다."""
+    """평가의 기본값(recorded, claude)은 claude CLI가 없어도 Sonnet 저장된 응답을 재생한다. 데모의 기본은 groq다."""
     for name in ("LLM_MODE", "LLM_PROVIDER", "CLAUDE_CLI", "CLAUDE_CODE_OAUTH_TOKEN"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("PATH", "")
