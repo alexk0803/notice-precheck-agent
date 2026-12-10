@@ -7,8 +7,20 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from agent import check_bundle
 from agent.check import COVERAGE
-from app.view import FIELD_LABEL, SETTING_FIELDS, expected_line, load_expected
+from app.limits import demo_llm
+from app.view import (
+    CHECK_LABEL,
+    CHECK_SCOPE,
+    FIELD_LABEL,
+    SCOPE_NOTE,
+    SETTING_FIELDS,
+    expected_line,
+    load_expected,
+    load_samples,
+    scope_lines,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "app" / "streamlit_app.py"
@@ -40,6 +52,37 @@ def badges(at: AppTest) -> str:
 
 def captions(at: AppTest) -> list[str]:
     return [c.value for c in at.caption]
+
+
+def test_bot_column_shows_check_scope_until_first_check(recorded):
+    """검수 전 빈 검수 봇 칸에는 검사 범위가 있고, 검수하면 리포트로 바뀐다."""
+    at = AppTest.from_file(str(APP), default_timeout=30).run()
+    assert not at.exception
+    shown = badges(at)
+    assert all(line in shown for line in scope_lines())
+    assert SCOPE_NOTE in shown
+
+    check(at)
+    assert at.error
+    assert SCOPE_NOTE not in badges(at)
+
+
+def test_check_scope_names_every_check_with_the_method_its_cards_show(recorded):
+    """검사 범위가 실제 검사와 같다. 검사를 더하거나 판정 방법이 바뀌면 여기서 잡는다.
+
+    SCOPE_NOTE는 어긋나면 출고를 막는다고 말하므로, 막지 않는 어긋남(경고)을 내는 검사가 생겨도 잡는다.
+    """
+    assert set(CHECK_SCOPE) == set(COVERAGE) == set(CHECK_LABEL)
+    methods, statuses = {}, set()
+    samples = load_samples(ROOT / "goldset" / "dev")
+    for bundle in samples.values():
+        report = check_bundle(bundle, demo_llm(ROOT / "goldset" / "dev" / "responses"))
+        for finding in report.findings:
+            methods.setdefault(finding.check, set()).add(finding.method)
+            statuses.add(finding.status)
+    assert methods == {name: {method} for name, (_, method) in CHECK_SCOPE.items()}
+    assert "critical" in statuses
+    assert "warning" not in statuses
 
 
 def test_popeye_blocked_then_settings_fixed_is_releasable(recorded):

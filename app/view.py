@@ -85,6 +85,18 @@ CHECK_LABEL = {
     "replica": "레플리카",
 }
 METHOD_LABEL = {"code": "코드로 판정", "llm": "LLM이 뽑고 코드가 대조"}
+# 검수 전 빈 검수 봇 칸에 적는 검사 범위. 검사마다 무엇과 무엇을 맞춰 보는지와 그 판정 방법(agent/의 각 검사)이다.
+# 주최 측이 물은 "무엇이 들어오고, AI가 무엇을 판단하는지"에 첫 화면에서 답한다.
+# 검사를 더하거나 판정 방법이 바뀌면 여기도 고친다. 어긋나면 tests/test_app.py가 잡는다
+CHECK_SCOPE = {
+    "discount": ("공지 ↔ 설정", "llm"),
+    "weekday": ("문구에 적힌 요일 ↔ 그 날짜의 실제 요일", "code"),
+    "price": ("설정 판매가 ↔ 아이템 정보 정가", "code"),
+    "replica": ("설정의 레플리카 허용 ↔ 아이템 정보", "code"),
+}
+SCOPE_NOTE = (
+    "어긋나거나 대조할 정보가 없으면 출고를 막아요. 어느 쪽을 고칠지는 담당자가 골라요."
+)
 LANG_LABEL = {"ja": "일본어", "ko": "한국어"}
 # ref의 마지막 칸. 목록은 goldset/bundle.schema.json의 $defs/field와 같다
 FIELD_LABEL = {
@@ -333,6 +345,17 @@ def brief_line(finding: Finding) -> str:
         f"{badge} {label} · {value_text(left.ref, left.value)} ≠ "
         f"{value_text(right.ref, right.value)}"
     )
+
+
+def scope_lines() -> list[str]:
+    """검수 전 검수 봇 칸의 검사 범위. "- **할인율** · 공지 ↔ 설정 · LLM이 뽑고 코드가 대조"처럼 검사마다 한 줄이다.
+
+    판정 방법은 카드에 붙는 이름(METHOD_LABEL)을 그대로 쓴다.
+    """
+    return [
+        f"- **{CHECK_LABEL[check]}** · {pair} · {METHOD_LABEL[method]}"
+        for check, (pair, method) in CHECK_SCOPE.items()
+    ]
 
 
 def target_line(key) -> str:

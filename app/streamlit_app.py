@@ -36,6 +36,7 @@ from app.view import (
     FLOW_NOW,
     METHOD_LABEL,
     MODE_LABEL,
+    SCOPE_NOTE,
     SETTING_FIELDS,
     STATUS_COLOR,
     STATUS_LABEL,
@@ -57,6 +58,7 @@ from app.view import (
     quote_text,
     received_line,
     sample_label,
+    scope_lines,
     setting_row_name,
     side_source,
     target_line,
@@ -164,10 +166,13 @@ def setting_input(field: str, label: str, value, key: str):
     )
 
 
-def intake(samples: dict[str, dict], expected: dict[str, dict]) -> dict:
-    """샘플을 고르고 문구와 설정을 고친다. 검사할 묶음(고친 사본)을 돌려준다."""
+def intake(samples: dict[str, dict], expected: dict[str, dict], pick_column) -> dict:
+    """샘플을 고르고 문구와 설정을 고친다. 검사할 묶음(고친 사본)을 돌려준다.
+
+    샘플 목록은 검수 버튼과 한 줄에 놓도록 부르는 쪽이 준 칸(pick_column)에 그린다.
+    """
     bundle_ids = list(samples)
-    bundle_id = st.selectbox(
+    bundle_id = pick_column.selectbox(
         "샘플 묶음",
         bundle_ids,
         index=first_sample_index(bundle_ids),
@@ -360,11 +365,16 @@ with check_tab:
         st.header("접수", anchor=False)
         samples = st.cache_data(load_samples)(SAMPLE_DIR)
         expected = st.cache_data(load_expected)(SAMPLE_DIR)
-        edited = intake(samples, expected)
-        if st.button("검수", type="primary"):
+        # 검수 버튼은 샘플 옆에 둔다. 노트북(1280×720)과 폰의 첫 화면에서도 스크롤 없이 보인다.
+        # 길이 초과 안내와 남은 실제 호출은 버튼 바로 아래(notes)에 나온다.
+        # 버튼은 고친 묶음을 받아야 처리할 수 있어서 자리만 먼저 잡고, 접수 칸을 그린 뒤에 그린다
+        pick_column, button_column = st.columns([3, 1], vertical_alignment="bottom")
+        notes = st.container()
+        edited = intake(samples, expected, pick_column)
+        if button_column.button("검수", type="primary", width="stretch"):
             if refusal := too_long(edited):
                 forget_report()
-                st.error(refusal)
+                notes.error(refusal)
             else:
                 previous = st.session_state.get("report")
                 if previous:
@@ -381,7 +391,8 @@ with check_tab:
                 st.session_state.report = check_within_limits(edited, RESPONSES_DIR)
                 st.session_state.report_edited = edited != samples[edited["bundle_id"]]
                 forget_handling()
-        show_calls_left(RESPONSES_DIR)
+        with notes:
+            show_calls_left(RESPONSES_DIR)
 
     # 리포트는 검수 봇이 담당자에게 하는 말로 보인다. 담당자가 접수하면 봇이 판정과 고칠 곳을 답한다
     with report_column:
@@ -403,6 +414,10 @@ with check_tab:
             show_release()
         else:
             st.caption("샘플을 고르고 검수를 누르면 여기에 리포트가 나와요.")
+            # 빈 칸 대신 이 봇이 무엇을 무엇과 맞춰 보는지 적는다. 가짜 결과는 보이지 않는다
+            with st.container(border=True, key="scope"):
+                st.markdown("\n".join(scope_lines()))
+                st.markdown(SCOPE_NOTE)
         show_log()
 
     state = current_state()
