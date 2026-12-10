@@ -7,7 +7,7 @@ description: 출고 전 검수 화면(Streamlit 접수·리포트)과 에이전�
 
 화면을 사람이 쓰는 길 그대로 몰아서, 기능이 된다는 **증거**를 남긴다. 명령은 모두 저장소 맨 위에서 `requirements.txt`를 깐 Python으로 돌린다. 아래 `app.py`는 `python .claude/skills/verify-precheck/scripts/app.py`를 줄인 것이다. 화면을 모는 하네스는 `tools/shoot_flow.py`이고, `app.py drive`가 대신 부른다.
 
-- 호출 방식은 `app.py`가 정하는 `recorded`(저장된 응답)나 `fake`(가짜 실패)로 둔다. 실제 호출(`live`)은 사람이 시킬 때만 쓴다. 호출마다 대회 계정의 Claude 사용 한도(`LLM_PROVIDER=groq`면 Groq 무료 한도)가 든다.
+- 호출 방식은 `app.py`가 정하는 `recorded`(저장된 응답)나 `fake`(가짜 실패)로 둔다. 실제 호출(`live`)은 사람이 시킬 때만 쓴다. 화면의 기본 모델은 Groq(`openai/gpt-oss-120b`)라 호출마다 Groq 무료 한도가 들고, `LLM_PROVIDER=claude`(데모 백업)면 대회 계정의 Claude 사용 한도가 든다. CLI(`app.py cli`)의 기본은 평가 모델인 Sonnet이다.
 - 이 스킬로 띄운 앱만 몬다. 사람이 띄워 둔 앱은 그대로 둔다.
 - 샘플은 `goldset/dev/`의 개발용 묶음이다. 가린 묶음(`goldset/holdout/`)은 화면에도 넣지 않는다.
 

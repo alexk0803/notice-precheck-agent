@@ -1,4 +1,7 @@
-"""데모의 상한 셋(CONTRIBUTING "데모"). 화면은 검수 버튼과 리포트 위에서 이 함수들만 부른다.
+"""데모의 모델과 상한 셋(CONTRIBUTING "데모"). 화면은 검수 버튼과 리포트 위에서 이 함수들만 부른다.
+
+데모의 기본 모델은 Groq다(DEMO_PROVIDER). 평가의 기본(claude)과 따로 둔다. 배포한 서버에 claude CLI가 없고,
+거기서 켜면 팀장 구독을 쓰기 때문이다(구현 계획서 2.1). LLM_PROVIDER=claude면 claude -p를 백업으로 쓴다.
 
 - 접속(세션)마다 실제 호출 SESSION_LIVE_CALLS번. 저장된 응답을 재생한 검수는 세지 않는다.
 - Groq 하루 한도. 앱이 세지 않고, 429를 agent/llm.py가 LimitReached로 바꾼다.
@@ -11,13 +14,21 @@ from pathlib import Path
 
 import streamlit as st
 
-from agent import Report, check_bundle, make_llm
+from agent import LlmClient, Report, check_bundle, make_llm
 from agent.llm import LIMIT_MESSAGE
 from agent.wording import original_text
 from app.view import DOC_LABEL, WORDING_DOCS
 
+DEMO_PROVIDER = "groq"
 SESSION_LIVE_CALLS = 5
 MAX_WORDING_CHARS = 2000
+
+
+def demo_llm(responses_dir: Path, live_limit: int | None = None) -> LlmClient:
+    """데모의 호출 객체. LLM_PROVIDER가 없으면 DEMO_PROVIDER를 쓴다."""
+    return make_llm(
+        responses_dir, live_limit=live_limit, default_provider=DEMO_PROVIDER
+    )
 
 
 def too_long(bundle: dict) -> str | None:
@@ -46,7 +57,7 @@ def live_calls_left() -> int:
 
 def check_within_limits(bundle: dict, responses_dir: Path) -> Report:
     """이 접속에 남은 실제 호출 안에서 검수하고, 쓴 횟수를 접속 상태에 더한다."""
-    llm = make_llm(responses_dir, live_limit=live_calls_left())
+    llm = demo_llm(responses_dir, live_limit=live_calls_left())
     report = check_bundle(bundle, llm)
     st.session_state.live_calls += llm.live_calls
     return report
@@ -54,7 +65,7 @@ def check_within_limits(bundle: dict, responses_dir: Path) -> Report:
 
 def show_calls_left(responses_dir: Path):
     """실제로 부를 수 있는 방식이면 검수 버튼 아래에 남은 횟수를 보인다."""
-    if make_llm(responses_dir).can_call_live:
+    if demo_llm(responses_dir).can_call_live:
         st.caption(
             "저장된 응답이 없는 문구는 실제로 호출해요. "
             f"이 접속에서 남은 실제 호출: {live_calls_left()}/{SESSION_LIVE_CALLS}번"

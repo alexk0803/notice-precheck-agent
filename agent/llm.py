@@ -167,16 +167,20 @@ class LlmClient:
 
 
 def make_llm(
-    responses_dir, record: bool = False, live_limit: int | None = None
+    responses_dir,
+    record: bool = False,
+    live_limit: int | None = None,
+    default_provider: str = DEFAULT_PROVIDER,
 ) -> LlmClient:
-    """환경 변수 LLM_MODE(없으면 recorded)와 LLM_PROVIDER(없으면 claude)로 호출 객체를 만든다.
+    """환경 변수 LLM_MODE(없으면 recorded)와 LLM_PROVIDER(없으면 default_provider)로 호출 객체를 만든다.
 
     responses_dir은 묶음 폴더의 responses/다. live_limit은 재생하지 않고 부를 수 있는 횟수다.
+    default_provider는 평가와 도구가 쓰는 claude다. 데모 화면만 groq를 넘긴다(app/limits.py).
     """
     mode = os.environ.get("LLM_MODE", "recorded")
     if mode not in MODES:
         raise ValueError(f"LLM_MODE는 {', '.join(MODES)} 중 하나다 (지금: {mode})")
-    provider = os.environ.get("LLM_PROVIDER", DEFAULT_PROVIDER)
+    provider = os.environ.get("LLM_PROVIDER", default_provider)
     if provider not in PROVIDERS:
         raise ValueError(
             f"LLM_PROVIDER는 {', '.join(PROVIDERS)} 중 하나다 (지금: {provider})"

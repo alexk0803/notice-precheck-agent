@@ -50,7 +50,7 @@ def test_popeye_blocked_then_settings_fixed_is_releasable(recorded):
     assert "[치명적]" in badges(at)
     assert {"30%", "10%"} <= shown_values(at)
     texts = [t.value for t in at.text]
-    assert "「あなただけのセール」で「わんわんポップアイ」が30%OFF！" in texts
+    assert "「わんわんポップアイ」が30%OFF！" in texts
     assert "설정 › 판매 1 › 할인율" in texts
     assert "공지 · わんわんポップアイ/あなただけのセール · 할인율" in captions(at)
 
@@ -118,6 +118,34 @@ def test_fake_failure_blocks_with_unverifiable_card(monkeypatch):
     assert "[확인 불가]" in badges(at)
     # 어느 판매인지 정할 수 없는 쪽은 마크다운 기울임(*)이 되지 않게 ?로 쓴다
     assert "공지 · ?/? · 할인율" in captions(at)
+
+
+@pytest.mark.parametrize(
+    ("provider", "model", "quote"),
+    [
+        (None, "openai/gpt-oss-120b", "「わんわんポップアイ」が30%OFF！"),
+        (
+            "claude",
+            "claude-sonnet-5-5",
+            "「あなただけのセール」で「わんわんポップアイ」が30%OFF！",
+        ),
+    ],
+)
+def test_demo_replays_groq_by_default_and_claude_as_backup(
+    monkeypatch, provider, model, quote
+):
+    """Secrets 없는 데모는 Groq 응답을, LLM_PROVIDER=claude면 Sonnet 응답을 실제 호출 없이 재생한다."""
+    for name in ("LLM_MODE", "LLM_PROVIDER"):
+        monkeypatch.delenv(name, raising=False)
+    if provider:
+        monkeypatch.setenv("LLM_PROVIDER", provider)
+    at = check(open_sample("dev-sale-popeye"))
+    assert f":blue-badge[저장된 응답 · {model}]" in badges(at)
+    [verdict] = at.error
+    assert verdict.value == "차단 · 치명적 1 · 경고 0 · 확인 불가 0"
+    assert quote in [t.value for t in at.text]
+    [line] = [c for c in captions(at) if "검수 시간" in c]
+    assert line.startswith("저장된 응답 재생 · ") and "LLM 호출 1회 · " in line
 
 
 def test_changing_sample_clears_report(recorded):

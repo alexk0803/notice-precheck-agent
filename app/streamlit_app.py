@@ -9,10 +9,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import streamlit as st
 
-from agent import make_llm
 from agent.wording import original_lang, original_text
 from app.handling import Decision, Release, bundle_state, finding_key
-from app.limits import check_within_limits, show_calls_left, show_limit_notice, too_long
+from app.limits import (
+    check_within_limits,
+    demo_llm,
+    show_calls_left,
+    show_limit_notice,
+    too_long,
+)
 from app.view import (
     CHECK_LABEL,
     CHOICE_HINT,
@@ -281,7 +286,7 @@ st.set_page_config(page_title="출고 전 검수", layout="wide")
 st.html(Path(__file__).with_name("style.css"))
 st.title("이벤트 공지 출고 전 검수", anchor=False)
 # 어느 호출 방식과 모델로 검수하는지 늘 보인다
-llm = make_llm(RESPONSES_DIR)
+llm = demo_llm(RESPONSES_DIR)
 st.markdown(
     f":gray-badge[샘플 데이터] :blue-badge[{MODE_LABEL[llm.mode]} · {llm.model}]"
 )
