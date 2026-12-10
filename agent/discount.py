@@ -1,5 +1,6 @@
 """할인율 검사. 공지에 적힌 판매 조건마다 할인율을 LLM으로 뽑고, 설정과의 대조는 코드가 한다."""
 
+import difflib
 import re
 import unicodedata
 
@@ -96,7 +97,7 @@ def check_discount(bundle: dict, llm: LlmClient) -> list[Finding]:
         key = sale_key(claim.get("target"), claim.get("sale_type"))
         groups.setdefault(key, []).append(claim)
     findings = [
-        compare_sale(group, rows.get(key), text, count_problem)
+        compare_sale(group, key, rows, text, count_problem)
         for key, group in groups.items()
     ]
     # 설정의 판매가 공지에 나오는데 할인율을 뽑지 못했다(FR-17)
@@ -172,17 +173,23 @@ def claim_problem(claim: dict, text: str) -> str | None:
         return "대상 또는 원문 근거 누락"
     if squash(evidence) not in text:
         return "근거가 공지 원문에 없음"
-    if squash(clean(target)) not in text or squash(clean(sale_type)) not in text:
-        return "세일 이름이나 아이템이 공지 원문에 없음"
+    missing = [
+        f"{label} 「{clean(name)}」"
+        for label, name in (("세일", sale_type), ("아이템", target))
+        if squash(clean(name)) not in text
+    ]
+    if missing:
+        return f"세일 이름이나 아이템이 공지 원문에 없음 ({', '.join(missing)})"
     if not valid_rate(claim.get("discount_pct")):
         return "공지에서 할인율을 정할 수 없음"
     return None
 
 
-def compare_sale(claims, row, text, count_problem) -> Finding:
+def compare_sale(claims, key, rows, text, count_problem) -> Finding:
     """같은 판매 조건(아이템, 세일)으로 뽑힌 값들을 설정 한 줄과 대조한다."""
+    row = rows.get(key)
     rates = {c.get("discount_pct") for c in claims}
-    problem = sale_problem(claims, rates, row, text, count_problem)
+    problem = sale_problem(claims, rates, key, rows, text, count_problem)
     rate = next(iter(rates)) if len(rates) == 1 else None
     evidence = " / ".join(str(c.get("evidence")) for c in claims)
     if row:
@@ -201,7 +208,9 @@ def compare_sale(claims, row, text, count_problem) -> Finding:
     return sale_finding(target, sale_type, rate, evidence, row, status, stage, reason)
 
 
-def sale_problem(claims, rates, row, text, count_problem) -> tuple[Stage, str] | None:
+def sale_problem(
+    claims, rates, key, rows, text, count_problem
+) -> tuple[Stage, str] | None:
     """대조를 막는 문제와 그 단계.
 
     원인이 둘이면 앞 단계가 이긴다(호출, 추출, 대조 순). 호출 실패는 check_discount가 먼저 돌려주므로,
@@ -214,9 +223,25 @@ def sale_problem(claims, rates, row, text, count_problem) -> tuple[Stage, str] |
         return "extract", count_problem
     if len(rates) > 1:
         return "extract", "같은 판매에 할인율이 여럿"
-    if row is None:
-        return "compare", "설정에 같은 판매 조건이 없음"
+    if key not in rows:
+        return "compare", "설정에 같은 판매 조건이 없음" + closest_sale(key, rows)
     return None
+
+
+def closest_sale(key, rows) -> str:
+    """이름이 가장 비슷한 설정 판매를 이유 뒤에 붙일 꼴로 돌려준다. 비슷한 것이 없으면 빈 문자열이다.
+
+    공지에서 아이템 이름을 한 글자 고치면 설정과 짝이 지어지지 않는다. 어디를 고치면 되는지 보이려는 것이고,
+    같은 판매로 보지는 않는다(link_names가 포함 관계로 잇지 않는 것과 같은 이유).
+    """
+    names = {"/".join(k): row for k, (_, row) in rows.items()}
+    close = difflib.get_close_matches("/".join(key), names, n=1, cutoff=0.6)
+    if not close:
+        return ""
+    row = names[close[0]]
+    return (
+        f" (가장 비슷한 설정: 아이템 「{row['target']}」, 세일 「{row['sale_type']}」)"
+    )
 
 
 def sale_finding(
