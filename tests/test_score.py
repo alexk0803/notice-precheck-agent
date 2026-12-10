@@ -13,7 +13,7 @@ START_WEEKDAY = "notice[開催期間].start_weekday"
 START_DATE = "notice[開催期間].start_date"
 CONDITION = "notice[特別メニュー].unlock_condition"
 SETTINGS_CONDITION = "event_settings[特別メニュー].unlock_condition"
-RARITY = "item_info[ほたるびのペンダント].rarity"
+PRIVILEGE = "previous_notice[VIP特典].privilege"
 
 
 def finding(status, stage, *sides, check="discount"):
@@ -273,7 +273,7 @@ def test_unverifiable_blocked_for_another_reason_is_as_expected_without_reason_m
 @pytest.mark.parametrize(
     ("missing", "findings", "cause"),
     [
-        pytest.param(RARITY, (), "no_check", id="검사 없음"),
+        pytest.param(PRIVILEGE, (), "no_check", id="검사 없음"),
         pytest.param(
             NOTICE_PCT,
             (finding("match", "compare", (NOTICE_PCT, 10), (SETTINGS_PCT, 10)),),

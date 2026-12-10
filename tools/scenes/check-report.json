@@ -11,7 +11,7 @@
     ["expect", "공지는 30%, 설정은 10%"],
     ["expect", "2026-12-25은 금요일인데 목요일로 적힘"],
     ["shoot", "1-cards"],
-    ["click_text", "일치 2건"],
+    ["click_text", "일치 4건"],
     ["expect", "할인율 · 공지 ·"],
     ["shoot", "2-matches-open"]
   ]
