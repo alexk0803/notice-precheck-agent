@@ -53,8 +53,8 @@ CHOICE_LABEL = {
     "dismiss": "오탐으로 기각한다",
 }
 CHOICE_HINT = {
-    "fix_wording": "왼쪽 접수 칸에서 문구를 고치고 검수를 다시 눌러 주세요.",
-    "fix_settings": "왼쪽 접수 칸에서 설정을 고치고 검수를 다시 눌러 주세요.",
+    "fix_wording": "위 근거 보기에서 문구를 고치고 검수를 다시 눌러 주세요.",
+    "fix_settings": "위 근거 보기에서 설정을 고치고 검수를 다시 눌러 주세요.",
 }
 # 시연 장면 3의 비교표. 12/12 마지막 평가 1회와 사람 비교(3.4)로 채운다. 그 전에는 비워 둔다
 COMPARISON_ROWS = (
@@ -198,19 +198,24 @@ def expected_line(expected: dict) -> str:
     return "기준: " + " · ".join(parts)
 
 
-def first_sample_index(bundle_ids: list[str]) -> int:
-    """처음 고를 샘플의 위치. FIRST_SAMPLE이 없으면 맨 앞 샘플이다."""
-    return bundle_ids.index(FIRST_SAMPLE) if FIRST_SAMPLE in bundle_ids else 0
+def sample_order(bundle_ids: list[str]) -> list[str]:
+    """샘플 목록의 순서. 처음 고를 FIRST_SAMPLE을 맨 위에 두고 나머지는 원래 순서다.
+    목록 칸은 몇 줄만 보여서, 맨 위가 아니면 처음 고른 샘플이 첫 화면 밖에 숨는다."""
+    return sorted(bundle_ids, key=lambda i: i != FIRST_SAMPLE)
 
 
-def sample_label(bundle: dict, expected: dict | None = None) -> str:
-    """ "[한국어] 겨울맞이 감사 세일 (dev-ko-winter-sale) · 기준: 차단 · 할인율 · 요일".
+def sample_option(bundle: dict) -> str:
+    """샘플 목록 한 줄의 이름: "겨울맞이 감사 세일 `dev-ko-winter-sale`".
 
-    원문 언어를 앞에, 기준 답안이 있으면 그 판정을 뒤에 붙인다.
+    목록(st.radio)은 이 이름으로 고른 것을 가려서, 행사 이름이 같은 묶음을 id로 가른다.
     """
+    return f"{bundle['event_name']} `{bundle['bundle_id']}`"
+
+
+def sample_caption(bundle: dict, expected: dict | None = None) -> str:
+    """샘플 이름 아래 줄: "한국어 · 기준: 차단 · 할인율 · 요일". 기준 답안이 없으면 원문 언어만 쓴다."""
     lang = LANG_LABEL[original_lang(bundle)]
-    label = f"[{lang}] {bundle['event_name']} ({bundle['bundle_id']})"
-    return f"{label} · {expected_line(expected)}" if expected else label
+    return f"{lang} · {expected_line(expected)}" if expected else lang
 
 
 def setting_rows(settings: dict, table: str) -> list[dict]:

@@ -46,7 +46,6 @@ from app.view import (
     cards,
     edited_bundle,
     expected_line,
-    first_sample_index,
     fix_line,
     flow_line,
     handled_lines,
@@ -57,7 +56,9 @@ from app.view import (
     period_text,
     quote_text,
     received_line,
-    sample_label,
+    sample_caption,
+    sample_option,
+    sample_order,
     scope_lines,
     setting_row_name,
     setting_rows,
@@ -126,7 +127,7 @@ def write_log(at: datetime, action: str, target: str, reason: str, who: str):
 
 
 def decide(key, card: str, target: str, choice: str):
-    """카드의 처리 버튼. 고른 것만 적고, 고치는 일은 사람이 접수 칸에서 한다."""
+    """카드의 처리 버튼. 고른 것만 적고, 고치는 일은 사람이 근거 보기 칸에서 한다."""
     reason = st.session_state[f"{card}:reason"].strip() if choice == "dismiss" else ""
     try:
         decision = Decision(choice, reason)
@@ -135,6 +136,9 @@ def decide(key, card: str, target: str, choice: str):
         return
     st.session_state.decisions[key] = decision
     st.session_state.refused = None
+    if choice in CHOICE_HINT:
+        # 문구나 설정을 고친다고 골랐으면 고칠 칸이 든 근거 보기를 편다
+        st.session_state.evidence = True
     who = st.session_state.who.strip()
     write_log(datetime.now(KST), CHOICE_LABEL[choice], target, reason, who)
 
@@ -176,22 +180,41 @@ def setting_input(field: str, label: str, value, key: str):
     )
 
 
-def intake(samples: dict[str, dict], expected: dict[str, dict], pick_column) -> dict:
-    """샘플을 고르고 문구와 설정을 고친다. 검사할 묶음(고친 사본)을 돌려준다.
+def pick_sample(samples: dict[str, dict], expected: dict[str, dict]) -> str:
+    """샘플 목록에서 묶음을 고른다. 고른 묶음 id를 돌려준다.
 
-    샘플 목록은 검수 버튼과 한 줄에 놓도록 부르는 쪽이 준 칸(pick_column)에 그린다.
+    목록은 높이를 정한 칸 안에서 스크롤하고(높이는 style.css가 화면에 맞춘다), 검수 버튼은 부르는 쪽이 바로 아래에 둔다.
+    처음 고르는 샘플은 맨 위 줄이다.
     """
-    bundle_ids = list(samples)
-    bundle_id = pick_column.selectbox(
-        "샘플 묶음",
-        bundle_ids,
-        index=first_sample_index(bundle_ids),
-        format_func=lambda i: sample_label(samples[i], expected.get(i)),
-        key="sample",
-        on_change=forget_report,
-    )
-    bundle = samples[bundle_id]
+    bundle_ids = sample_order(list(samples))
+    with st.container(height=420, border=False, key="queue"):
+        return st.radio(
+            "샘플 묶음",
+            bundle_ids,
+            index=0,
+            format_func=lambda i: sample_option(samples[i]),
+            captions=[sample_caption(samples[i], expected.get(i)) for i in bundle_ids],
+            key="sample",
+            on_change=forget_report,
+            label_visibility="collapsed",
+            width="stretch",
+        )
 
+
+def intake(bundle_id: str, bundle: dict) -> dict:
+    """고른 묶음의 문구와 설정을 고친다. 검사할 묶음(고친 사본)을 돌려준다.
+
+    근거 보기 칸 안에 문구와 설정을 나란히 둔다. 폰 폭에서는 위아래로 쌓인다.
+    """
+    wording_column, settings_column = st.columns(2, gap="medium")
+    with wording_column:
+        wording = intake_wording(bundle_id, bundle)
+    with settings_column:
+        edits = intake_settings(bundle_id, bundle)
+    return edited_bundle(bundle, wording, edits)
+
+
+def intake_wording(bundle_id: str, bundle: dict) -> dict:
     st.subheader("문구", anchor=False)
     wording = {}
     for doc in WORDING_DOCS:
@@ -209,7 +232,10 @@ def intake(samples: dict[str, dict], expected: dict[str, dict], pick_column) -> 
             ):
                 translation = bundle["wording"][doc]["ko"]
                 st.caption("번역: " + translation.replace("\n", "  \n"))
+    return wording
 
+
+def intake_settings(bundle_id: str, bundle: dict) -> dict:
     st.subheader("설정", anchor=False)
     settings = bundle["event_settings"]
     edits = {
@@ -231,7 +257,7 @@ def intake(samples: dict[str, dict], expected: dict[str, dict], pick_column) -> 
             st.caption("검사가 설정과 대조하는 기준 값이에요. 여기서는 고칠 수 없어요.")
             for item in items:
                 st.text(item_line(item))
-    return edited_bundle(bundle, wording, edits)
+    return edits
 
 
 def show_handling(finding):
@@ -368,20 +394,37 @@ check_tab, comparison_tab = st.tabs(["검수", "비교표"])
 with check_tab:
     # 흐름 띠는 맨 위에 있지만 검수 버튼을 처리한 뒤에 그린다
     flow = st.container(key="flow")
-    # 접수는 좁은 왼쪽 단, 리포트는 넓은 오른쪽 단이고 사이에 가는 세로줄을 둔다.
+    # 왼쪽 좁은 단은 샘플 목록과 검수 버튼, 오른쪽 넓은 단은 근거(문구와 설정)와 리포트이고 사이에 가는 세로줄을 둔다.
     # 고치고 다시 검수하는 동안 리포트가 같은 화면에 남는다
     intake_column, report_column = st.columns([0.32, 0.68], gap="large", divider=True)
+    samples = st.cache_data(load_samples)(SAMPLE_DIR)
+    expected = st.cache_data(load_expected)(SAMPLE_DIR)
     with intake_column:
-        st.header("접수", anchor=False)
-        samples = st.cache_data(load_samples)(SAMPLE_DIR)
-        expected = st.cache_data(load_expected)(SAMPLE_DIR)
-        # 검수 버튼은 샘플 옆에 둔다. 노트북(1280×720)과 폰의 첫 화면에서도 스크롤 없이 보인다.
-        # 길이 초과 안내와 남은 실제 호출은 버튼 바로 아래(notes)에 나온다.
-        # 버튼은 고친 묶음을 받아야 처리할 수 있어서 자리만 먼저 잡고, 접수 칸을 그린 뒤에 그린다
-        pick_column, button_column = st.columns([3, 1], vertical_alignment="bottom")
+        with st.container(
+            horizontal=True,
+            horizontal_alignment="distribute",
+            vertical_alignment="bottom",
+            key="queue-head",
+        ):
+            st.header("샘플 묶음", anchor=False, width="content")
+            st.caption(f"{len(samples)}개", width="content")
+        bundle_id = pick_sample(samples, expected)
+        # 검수 버튼은 목록 바로 아래에 둔다. 노트북(1280×720)의 첫 화면에서도 스크롤 없이 보인다.
+        # 버튼은 고친 묶음을 받아야 처리할 수 있어서 자리만 먼저 잡고, 근거 칸을 그린 뒤에 그린다.
+        # 길이 초과 안내와 남은 실제 호출은 버튼 바로 아래(notes)에 나온다
+        button_slot = st.container()
         notes = st.container()
-        edited = intake(samples, expected, pick_column)
-        if button_column.button("검수", type="primary", width="stretch"):
+
+    # 리포트는 검수 봇이 담당자에게 하는 말로 보인다. 담당자가 접수하면 봇이 판정과 고칠 곳을 답한다
+    with report_column:
+        st.header("검수 봇", anchor=False)
+        # 근거 보기: 고른 묶음의 문구와 설정. 접혀 있고, 카드에서 문구나 설정을 고친다고 고르면 펴진다(decide)
+        with st.expander("근거 보기 · 문구와 설정", key="evidence", on_change="rerun"):
+            edited = intake(bundle_id, samples[bundle_id])
+        report_area = st.container()
+
+    with intake_column:
+        if button_slot.button("검수", type="primary", width="stretch"):
             if refusal := too_long(edited):
                 forget_report()
                 notes.error(refusal)
@@ -404,9 +447,7 @@ with check_tab:
         with notes:
             show_calls_left(RESPONSES_DIR)
 
-    # 리포트는 검수 봇이 담당자에게 하는 말로 보인다. 담당자가 접수하면 봇이 판정과 고칠 곳을 답한다
-    with report_column:
-        st.header("검수 봇", anchor=False)
+    with report_area:
         if "report" in st.session_state:
             report = st.session_state.report
             event_name = samples[report.bundle_id]["event_name"]

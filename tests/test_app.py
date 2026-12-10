@@ -37,7 +37,7 @@ def recorded(monkeypatch):
 
 def open_sample(bundle_id: str) -> AppTest:
     at = AppTest.from_file(str(APP), default_timeout=30).run()
-    at.selectbox(key="sample").select(bundle_id).run()
+    at.radio(key="sample").set_value(bundle_id).run()
     return at
 
 
@@ -56,6 +56,12 @@ def badges(at: AppTest) -> str:
 
 def captions(at: AppTest) -> list[str]:
     return [c.value for c in at.caption]
+
+
+def picked(at: AppTest) -> tuple[str, str]:
+    """샘플 목록에서 고른 줄의 이름과 그 아래 줄."""
+    sample = at.radio(key="sample")
+    return sample.options[sample.index], sample.proto.captions[sample.index]
 
 
 def test_bot_column_shows_check_scope_until_first_check(recorded):
@@ -211,17 +217,14 @@ def test_demo_replays_groq_by_default_and_claude_as_backup(
 def test_changing_sample_clears_report(recorded):
     at = check(open_sample("dev-sale-popeye"))
     assert at.error
-    at.selectbox(key="sample").select("dev-sale-two-rates").run()
+    at.radio(key="sample").set_value("dev-sale-two-rates").run()
     assert not at.error and not at.success
     assert any("저장된 응답" in c for c in captions(at))
 
 
 def test_korean_weekday_fixed_in_notice_is_releasable(recorded):
     at = open_sample("dev-ko-weekday")
-    assert (
-        "[한국어] 겨울 사진 공모전 (dev-ko-weekday) · 기준: 차단 · 요일"
-        in at.selectbox(key="sample").options
-    )
+    assert picked(at) == ("겨울 사진 공모전 `dev-ko-weekday`", "한국어 · 기준: 차단 · 요일")
     assert not [c for c in captions(at) if c.startswith("번역:")]
     check(at)
     [verdict] = at.error
@@ -356,10 +359,7 @@ def test_every_checked_setting_has_an_intake_control():
 
 def test_japanese_sample_shows_translation_and_language(recorded):
     at = open_sample("dev-sale-popeye")
-    assert (
-        "[일본어] あなただけのセール (dev-sale-popeye) · 기준: 차단 · 할인율"
-        in at.selectbox(key="sample").options
-    )
+    assert picked(at) == ("あなただけのセール `dev-sale-popeye`", "일본어 · 기준: 차단 · 할인율")
     assert any(c.startswith("번역: 「당신만을 위한 세일」") for c in captions(at))
 
 
@@ -375,10 +375,20 @@ def test_edited_notice_hides_stale_translation(recorded):
     assert any(c.startswith("번역: 「당신만을 위한 세일」") for c in captions(at))
 
 
+def test_samples_with_the_same_event_name_are_told_apart(recorded):
+    """목록은 보이는 이름으로 고른 것을 가린다. 행사 이름이 같은 묶음(겨울맞이 감사 세일 넷)도 저마다 골라진다."""
+    for bundle_id in ("dev-ko-winter-sale-fixed", "dev-ko-no-rate", "dev-ko-winter-sale"):
+        at = open_sample(bundle_id)
+        assert at.radio(key="sample").value == bundle_id
+        assert picked(at)[0] == f"겨울맞이 감사 세일 `{bundle_id}`"
+
+
 def test_first_screen_opens_on_korean_winter_sale(recorded):
     at = AppTest.from_file(str(APP), default_timeout=30).run()
     assert not at.exception
-    assert at.selectbox(key="sample").value == "dev-ko-winter-sale"
+    assert at.radio(key="sample").value == "dev-ko-winter-sale"
+    # 목록 칸은 몇 줄만 보인다(폰 세 줄, 1280×720 네 줄 남짓). 처음 고른 샘플이 첫 화면에 보이게 맨 위에 둔다
+    assert at.radio(key="sample").index == 0
 
 
 def test_every_schema_field_has_a_screen_label():
@@ -416,8 +426,11 @@ def test_scene1_fix_settings_then_recheck_is_releasable(recorded):
     [verdict] = at.error
     assert verdict.value.startswith("차단 · 치명적 1")
 
+    assert not at.session_state["evidence"]
     press(at, "설정을 고친다")
-    assert "왼쪽 접수 칸에서 설정을 고치고 검수를 다시 눌러 주세요." in badges(at)
+    assert "위 근거 보기에서 설정을 고치고 검수를 다시 눌러 주세요." in badges(at)
+    # 고칠 칸이 든 근거 보기가 펴진다
+    assert at.session_state["evidence"]
     [verdict] = at.error
     assert verdict.value.startswith("차단")
     [row] = record(at)
@@ -565,7 +578,7 @@ def test_recheck_folds_earlier_rounds_and_keeps_one_verdict(recorded):
         t.value for t in at.text
     ]
 
-    at.selectbox(key="sample").select("dev-sale-two-rates").run()
+    at.radio(key="sample").set_value("dev-sale-two-rates").run()
     assert not [e for e in at.expander if e.label.startswith("지난 검수")]
 
 

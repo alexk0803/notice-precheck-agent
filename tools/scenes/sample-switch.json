@@ -8,7 +8,8 @@
     ["shoot", "1-ko-blocked"],
     ["pick", "dev-sale-popeye"],
     ["expect", "샘플을 고르고 검수를 누르면 여기에 리포트가 나와요"],
-    ["expect", "[일본어]"],
+    ["expect", "고른 샘플: dev-sale-popeye"],
+    ["click_text", "근거 보기"],
     ["expect", "번역:"],
     ["shoot", "2-ja-picked"]
   ]

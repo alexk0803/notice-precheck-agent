@@ -1,5 +1,6 @@
 /* 화면 모양 중 테마(.streamlit/config.toml)로 못 하는 것만 둔다. 고치는 곳은 이 파일 하나다.
-   선택자는 Streamlit의 data-testid와, 앱이 키를 준 칸(st-key-top, st-key-flow, st-key-verdict, st-key-card-*)만 쓴다.
+   선택자는 Streamlit의 data-testid와, 앱이 키를 준 칸(st-key-top, st-key-flow, st-key-queue-head, st-key-queue,
+   st-key-evidence, st-key-verdict, st-key-card-*)만 쓴다.
    교정지 스타일(#121): 상자와 그림자 대신 굵은 먹줄과 가는 회색 줄로 칸을 나눈다. */
 
 /* 한국어는 낱말 중간에서 줄을 바꾸지 않는다. 숫자는 자리를 맞춘다.
@@ -27,8 +28,48 @@
 /* 머리줄: 제목과 호출 방식을 한 줄에 두고 아래에 굵은 먹줄 하나. 폰에서는 두 줄로 접힌다 */
 .st-key-top { border-bottom: 2px solid #1f2328; padding-bottom: 0.625rem; row-gap: 0; }
 .st-key-top h1 { padding: 0; }
-/* 칸 제목(접수, 검수 봇) 아래에도 굵은 먹줄 */
+/* 칸 제목(검수 봇) 아래에도 굵은 먹줄 */
 .stApp h2 { padding: 0 0 0.5rem; border-bottom: 2px solid #1f2328; }
+
+/* 샘플 목록(교정지 색인): 제목 줄에 개수, 아래 굵은 먹줄. 줄마다 가는 줄로 나누고 동그라미는 숨긴다.
+   고른 줄은 옅은 바탕과 굵은 이름. 이름 아래에 묶음 id(고정폭), 그 아래에 언어와 기준 답안 */
+.st-key-queue-head { border-bottom: 2px solid #1f2328; padding-bottom: 0.5rem; }
+.st-key-queue-head h2 { padding: 0; border-bottom: 0; }
+.st-key-queue-head [data-testid="stCaptionContainer"] p { font-size: 0.75rem; }
+/* 목록 높이는 화면에 맞춰서 바로 아래 검수 버튼이 첫 화면 안에 들게 한다.
+   높이는 목록을 감싼 칸의 flex(0 0 420px)가 정해서 그 칸에 건다. 안쪽 목록의 420px가 그보다 줄지 못하게 막아서
+   최소 높이를 푼다. 폰 폭에서는 목록 아래 리포트가 가깝게 낮춘다 */
+[data-testid="stLayoutWrapper"]:has(> .st-key-queue) {
+  flex: 0 0 max(15rem, calc(100dvh - 21rem)) !important; min-height: 0 !important;
+}
+@media (max-width: 640px) {
+  [data-testid="stLayoutWrapper"]:has(> .st-key-queue) { flex-basis: 16rem !important; }
+}
+.st-key-queue [role="radiogroup"] { gap: 0; align-items: stretch; }
+.st-key-queue [role="radiogroup"] > div {
+  position: relative; padding: 0.625rem 0.75rem; border-bottom: 1px solid #d1d9e0; cursor: pointer;
+}
+/* 손가락으로 누르는 화면은 누른 자리에 hover가 남으므로 마우스가 있을 때만 칠한다 */
+@media (hover: hover) {
+  .st-key-queue [role="radiogroup"] > div:hover { background: #f6f8fa; }
+}
+.st-key-queue [role="radiogroup"] > div:has(input:checked) { background: #eff2f5; }
+/* 이름표가 줄 전체를 덮어서 아래 줄(언어와 기준)을 눌러도 고른다 */
+.st-key-queue label[data-testid="stRadioOption"]::after { content: ""; position: absolute; inset: 0; }
+.st-key-queue label[data-testid="stRadioOption"] > div > div:first-child { display: none; }
+.st-key-queue label p { font-size: 0.9375rem; font-weight: 600; line-height: 1.4; }
+.st-key-queue label:has(input:checked) p { font-weight: 700; }
+.st-key-queue label code {
+  display: block; margin-top: 0.125rem; padding: 0; background: none;
+  color: #59636e; font-size: 0.75rem; font-weight: 400;
+}
+.st-key-queue [data-testid="stRadioCaption"] { margin: 0.125rem 0 0; padding: 0; }
+.st-key-queue [data-testid="stRadioCaption"] p { font-size: 0.75rem; }
+.st-key-queue [role="radiogroup"] > div:has(input:focus-visible) { outline: 2px solid #0969da; outline-offset: -2px; }
+
+/* 근거 보기: 상자 대신 위아래 가는 줄만 */
+.st-key-evidence details { border-left: 0; border-right: 0; }
+.st-key-evidence summary { padding-left: 0; padding-right: 0; font-weight: 600; }
 
 /* 보조 글(캡션)은 Streamlit이 투명도 0.6으로 흐리게 해서 흰 바탕에서 2.6:1이다. 투명도를 빼고 색으로 4.5:1 넘게 맞춘다 */
 [data-testid="stCaptionContainer"] { opacity: 1; }

@@ -17,7 +17,7 @@
 
 ## How to get to it (user POV)
 
-- 샘플을 고르고 샘플 묶음 옆의 `검수` 버튼을 누른다.
+- 샘플을 고르고 샘플 목록 바로 아래의 `검수` 버튼을 누른다.
 
 ## Driving it with app.py
 
