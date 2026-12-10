@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from agent.check import covering
+from agent.check import COVERAGE, covering
 from agent.report import Finding, Report
 
 Folder = Literal["dev", "repro", "holdout"]
@@ -92,6 +92,9 @@ class BundleScore:
     report_text: str = "-"
     elapsed_seconds: float | None = None
     detail: str = ""
+    # 정상 묶음의 검사별 오탐 분모. 항목을 하나라도 낸 검사와 그중 묶음을 막은 검사
+    checks_ran: frozenset[str] = frozenset()
+    checks_blocked: frozenset[str] = frozenset()
 
 
 def kind_of(folder: Folder, expected: dict) -> Kind:
@@ -281,6 +284,10 @@ def score_bundle(folder: Folder, expected: dict, report: Report) -> BundleScore:
         expected_text=expected_text(expected),
         report_text=f"{'; '.join(map(finding_text, shown)) or '-'} · {report.verdict}",
         elapsed_seconds=report.elapsed_seconds,
+        checks_ran=frozenset(f.check for f in findings),
+        checks_blocked=frozenset(
+            f.check for f in findings if f.status in ("critical", "unverifiable")
+        ),
         **SCORERS[kind](expected, findings, report.verdict),
     )
 
@@ -376,6 +383,25 @@ def other_counts(scores: Sequence[BundleScore]) -> list[str]:
         for c in ("recording_missing", "invalid_bundle")
         if all_causes[c]
     ]
+    return lines + normal_false_blocks(scores)
+
+
+def normal_false_blocks(scores: Sequence[BundleScore]) -> list[str]:
+    """정상 묶음을 잘못 막은 수를 검사마다 센다. 분모는 그 검사가 항목을 낸 정상 묶음이다.
+
+    항목을 하나도 내지 않은 검사는 잰 것이 없으므로 0이 아니라 미측정이다.
+    """
+    normal = [s for s in scores if s.kind == "normal"]
+    if not normal:
+        return []
+    lines = []
+    for check in COVERAGE:
+        ran = sum(check in s.checks_ran for s in normal)
+        blocked = sum(check in s.checks_blocked for s in normal)
+        count = (
+            f"검사가 돈 {ran}묶음 중 {blocked}" if ran else "미측정 (검사가 돈 묶음 0)"
+        )
+        lines.append(f"- 정상 묶음을 잘못 막은 수, `{check}`: {count}")
     return lines
 
 

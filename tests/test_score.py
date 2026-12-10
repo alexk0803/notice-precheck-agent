@@ -319,3 +319,34 @@ def test_report_leaves_out_holdout_lines():
     )
     assert "| 확인 불가 | 1 | 0 | 1 |" in md
     assert secret not in md
+
+
+def test_normal_false_blocks_are_counted_only_where_the_check_ran():
+    price_match = finding(
+        "match",
+        "compare",
+        ("event_settings[ハンモック].price", 1000),
+        ("item_info[ハンモック].list_price", 1000),
+        check="price",
+    )
+    releasable = expected(verdict="releasable")
+    md = report_markdown(
+        [
+            score_bundle("dev", releasable, report(price_match)),
+            score_bundle(
+                "dev",
+                releasable,
+                report(finding("unverifiable", "call", *DISCOUNT_30_10)),
+            ),
+            score_bundle("dev", releasable, report()),
+        ]
+    )
+    assert "- 정상 묶음을 잘못 막은 수, `price`: 검사가 돈 1묶음 중 0" in md
+    assert "- 정상 묶음을 잘못 막은 수, `discount`: 검사가 돈 1묶음 중 1" in md
+    # 항목을 하나도 내지 않은 검사는 0이 아니라 미측정이다
+    assert "- 정상 묶음을 잘못 막은 수, `replica`: 미측정 (검사가 돈 묶음 0)" in md
+
+
+def test_no_normal_bundles_prints_no_per_check_line():
+    md = report_markdown([score_bundle("repro", expected([mismatch()]), report())])
+    assert "정상 묶음을 잘못 막은 수" not in md
