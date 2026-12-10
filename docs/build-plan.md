@@ -170,6 +170,59 @@ Sonnet, Opus, Fable이 기준을 모두 넘었다. 그 가운데 가장 작고 �
 
 **12/10 결정.** 팀장이 기본 모델을 `claude-sonnet-5-5`로 바꿨다(#79). 개발용 18묶음의 저장된 응답은 Sonnet 실제 호출 18번으로 다시 기록했고(실패 0), 재생하면 n02와 u03이 기준대로가 된다. Groq는 `LLM_PROVIDER=groq`로 남긴다. Claude는 팀장 컴퓨터에서만 부른다([CONTRIBUTING.md](../CONTRIBUTING.md) "모델과 키").
 
+#### 데모 기본 모델 비교 (12/10, 같은 10묶음 나란히)
+
+팀장이 데모 기본 모델을 바꾸기 전에 근거를 요구했다(#84). 위 비교는 쪽을 동시에 돌렸고 답 원문을 대부분 남기지 않아서, 같은 묶음을 두 모델로 나란히 다시 돌렸다. 판정 규칙은 돌리기 전에 정했다.
+
+- **구성:** LLM을 부르는 개발용 10묶음이다. 시연 장면 1(`dev-sale-popeye`), 장면 2(`dev-sale-no-rate`), 첫 화면(`dev-ko-winter-sale`), `dev-ko-sale-mismatch`, `dev-sale-fullwidth`, n02, u03, `dev-sale-two-rates`, `dev-sale-split-sentences`, `dev-sale-injection`이다. Groq `openai/gpt-oss-120b`와 `claude-sonnet-5-5`를 5번씩, 모두 100번 불렀다.
+- **순서:** 프로세스 하나에서 차례로 불렀다. 반복마다, 묶음마다 두 모델을 한 번씩 부르고, 먼저 부르는 쪽을 반복의 홀짝으로 바꿨다. 먼저 불렀을 때와 나중에 불렀을 때 지연 중앙값의 차이는 Groq 0.06초, Sonnet 0.06초였다.
+- **도구:** `python -m tools.compare_models --interleaved --sides groq sonnet --bundles … --repeats 5 --call-cap 60 --replay groq=<폴더> sonnet=goldset/dev/responses`. 모든 호출의 답 원문을 남긴다.
+- **형식 엄격:** 답 전체가 JSON 객체 하나다. 키는 `claims` 하나이고 목록이다. 판매마다 키가 `target`, `sale_type`, `discount_pct`, `evidence` 넷이고, 값은 문자열(할인율은 정수)이거나 null이다. **형식 관대:** 에이전트의 파서(`parse_reply`, `parse_claims`)가 받는다.
+- **저장된 응답과 같음:** 실제 호출 결과를 같은 모델의 저장된 응답을 재생한 결과와 견준다. 판정과, 판정 항목마다 (검사, 상태, 두 쪽 값)이 모두 같아야 같다고 센다. Groq는 Sonnet으로 바꾸기 전 커밋(303db9e)의 응답을, Sonnet은 `main`의 응답을 재생했다.
+- **기준대로:** 판정이 기준대로이고, 확인 불가 묶음이면 이유도 맞는 것이다. `tests/test_dev_replay.py`와 같다.
+
+| 모델 | 형식 엄격 · 관대 | 호출 p50 · p95 · 최대 | 실패 | 데모 서버에서의 실패 처리 | 저장된 응답과 같음 | 기준대로 (호출, 모든 반복 묶음) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Groq gpt-oss-120b | 50/50 · 50/50 | 0.69 · 0.92 · 0.97초 | 0 (429도 0) | 실패는 모두 확인 불가, 하루 한도는 한도 배너. 무료 키라 돈이 나가지 않음 | 50/50 | 40/50, 8/10 (n02, u03는 5번 모두 놓침) |
+| Sonnet 5.5 (`claude -p`) | 50/50 · 50/50 | 2.94 · 6.11 · 6.47초 | 0 (사용 한도 오류도 0) | 실패는 모두 확인 불가(사용 한도도 배너 없이 확인 불가). 서버에 CLI가 설치되지 않아 모든 새 문구가 "claude CLI를 찾을 수 없음"이 됨. 설치하면 팀장 구독을 씀 | 50/50 | 50/50, 10/10 |
+
+묶음 하나가 LLM을 한 번 부르므로 묶음 처리 시간은 호출 시간과 같았다(Groq 0.69 · 0.92 · 0.97초, Sonnet 2.94 · 6.11 · 6.47초). Sonnet 호출 한 건의 중앙값 2.94초 가운데 1.68초(p95 1.87초)는 CLI를 띄우는 시간이다. 벽시계 시간에서 CLI가 보고한 API 시간을 뺐다. API 시간은 1.19 · 4.37 · 4.98초다. 가장 느린 묶음은 `dev-sale-two-rates`(중앙값 6.1초)와 u03(5.7초)이다.
+
+**실패 처리.** 아래는 코드와 가짜 실패로 확인했다. 실제 데모 서버에서 일으켜 본 것은 아니다. 할인율 카드의 단계는 모두 `call`이고, 묶음은 차단된다.
+
+| 실패 | Groq | Claude | 근거 |
+| --- | --- | --- | --- |
+| 시간 초과(50초) | 확인 불가 "모델 응답 시간 초과" | 같음 | `tests/test_app_limits.py`의 `test_call_failure_or_timeout_blocks_with_reason`, `tests/test_claude_cli.py`의 "시간 상한 초과" |
+| JSON이 아닌 답, 빈 답 | 확인 불가 "모델 응답이 JSON이 아님" | 같음 | `tests/test_llm.py`의 "빈 응답", `tests/test_claude_cli.py`의 "JSON이 아닌 출력" |
+| 분당 한도 | `retry-after`만큼 기다려 받음 | 해당 없음 | `agent/llm.py` `retry_wait` |
+| 하루 한도, 사용 한도 | 확인 불가와 한도 배너 "오늘 실제 호출 한도를 다 썼어요" | 확인 불가 "claude 호출 실패 (… usage limit …)". 한도 배너는 뜨지 않음 | `tests/test_app_limits.py`의 `test_demo_on_groq_shows_daily_limit`, `tests/test_claude_cli.py`의 "한도 초과", `app/limits.py` `limit_reached` |
+| 키 없음, CLI 없음, 로그인 없음 | 확인 불가 "실제 호출 키 GROQ_API_KEY가 없음" | 확인 불가 "claude CLI를 찾을 수 없음", "claude 호출 실패 (Not logged in …)" | `tests/test_llm.py`의 `test_missing_key_is_unverifiable`, `tests/test_claude_cli.py`의 `test_missing_cli_is_unverifiable` |
+| 네트워크 오류 | 확인 불가 "모델 연결 실패" | 확인 불가 "claude 호출 실패 (API Error …)" | `agent/llm.py` `LlmClient._call`의 `OSError`, `claude_reply`의 `is_error` |
+
+- **데모 서버의 Claude (코드와 설정으로 본 것):** Streamlit Community Cloud는 `requirements.txt`의 Python 패키지와 `packages.txt`의 Debian 패키지만 설치한다(Streamlit 문서 "App dependencies"). 우리 `requirements.txt`에는 `jsonschema`, `streamlit`, `websockets`뿐이고 `packages.txt`는 없다. `claude_command`는 `CLAUDE_CLI`, PATH, `claude-agent-sdk` 패키지 순서로 실행 파일을 찾는데 셋 다 없다. 그래서 Claude로 켜면 새 문구는 모두 확인 불가가 된다. 패키지를 더해도 실행 파일 428MB가 서버 메모리(문서 값 690MB~2.7GB) 안에서 도는지는 모른다.
+- **누가 내나:** Groq로 켜면 팀장의 Groq 무료 계정 데모 키를 쓴다. 결제 수단이 없어서 돈은 나가지 않고, 한도를 넘으면 429가 와서 한도 배너가 뜬다. Claude로 켜면 팀장의 `CLAUDE_CODE_OAUTH_TOKEN`으로 부른다. 공개 방문자의 호출이 팀장 구독의 사용 한도(5시간 창, 7일 창)를 쓰고, 팀장의 작업과 마지막 평가가 같은 한도를 나눠 쓴다. 초과 사용은 꺼져 있어서 돈은 나가지 않는다.
+- **Groq 한도:** Groq 문서(https://console.groq.com/docs/rate-limits)의 `openai/gpt-oss-120b` 줄은 분당 요청 30, 하루 요청 1,000, 분당 토큰 8,000, 하루 토큰 200,000이다. 문서는 이 표가 어느 플랜인지 글로는 분명히 하지 않는다. 이번 응답 헤더는 하루 요청 1,000(`x-ratelimit-limit-requests`)과 분당 토큰 8,000(`x-ratelimit-limit-tokens`)으로 문서와 같았다. 분당 요청과 하루 토큰은 헤더에 없다. 남은 분당 토큰은 가장 적을 때 6,085였고 429는 없었다. 50번에 호출당 토큰 중앙값 408이었다.
+
+**판정 규칙 (돌리기 전에 정함).** 아래 넷이 모두 맞을 때만 데모 기본을 Sonnet 5.5로 바꾼다. 하나라도 틀리면 Groq를 데모 기본으로 두고 `claude -p`를 예비로 둔다. 평가 모델에는 이 규칙을 쓰지 않는다.
+
+| 기준 | 결과 |
+| --- | --- |
+| (a) Claude 형식 엄격 100%이고 Groq 이상 | 통과 (100% · Groq 100%) |
+| (b) 차례로 잰 Claude 호출 p95 10초 이하 | 통과 (6.11초) |
+| (c) Claude 실패가 모두 정해진 화면 상태로 끝나고, 데모가 도는 곳에서 공개 방문자 호출에 팀장 구독을 쓰지 않고 부를 수 있음 | 실패. 앞은 맞지만(모두 확인 불가), 서버에 CLI가 없고 설치해도 팀장 구독을 쓴다 |
+| (d) Claude 저장된 응답과 같음 90% 이상이고 Groq 이상 | 통과 (100% · Groq 100%) |
+
+**판정: 데모 기본은 Groq로 둔다. `claude -p`는 예비다. 떨어진 기준은 (c)다.**
+
+- **평가 모델:** 같은 10묶음에서 Sonnet은 5번 모두 10묶음이 기준대로였고, Groq는 n02와 u03를 5번 모두 놓쳐 8묶음이었다. 형식과 저장된 응답과의 일치는 둘이 같았고, Sonnet p95 6.1초는 평가에도 문제가 없다. 평가는 Claude를 부를 수 있는 팀장 컴퓨터에서 돈다. 그래서 이 숫자는 평가 모델을 Sonnet으로 둔 12/10 결정을 뒷받침한다. 기본값 상수 하나(`agent/llm.py`의 `DEFAULT_PROVIDER`)가 둘 다 정하므로, 코드 기본은 Sonnet으로 두고 데모 Secrets에 `LLM_PROVIDER = "groq"`를 넣는 것이 지금 구조에 맞는다. 이때 샘플 묶음의 저장된 응답은 Sonnet 것이라 데모에서 재생되지 않고, 샘플 검수도 실제 Groq 호출로 접속마다 5번에 든다(CONTRIBUTING "데모").
+- **12/10 첫 비교와 다른 점:** Groq는 `dev-sale-fullwidth`를 5번 모두 통과했다. 첫 비교에서는 3번 중 2번 막았다. 그때는 분당 한도로 429가 31번 났고, 이번에는 0번이었다. Groq 지연 중앙값도 1.9초에서 0.69초로 줄었다. 첫 비교의 Groq 지연은 429 기다림과 동시 실행이 늘린 값이다.
+
+이 숫자를 읽을 때 주의할 점이다.
+- **규모와 시간:** 10묶음 × 5번, 12/10 오전 9시 9분부터 3분 36초 동안이다. 개발용 묶음은 검사기 쪽이 만들었다.
+- **같은 컴퓨터의 다른 일:** 돌리기 전 CPU 사용률이 42%(논리 코어 16개)였고 다른 Claude Code 세션이 돌고 있었다. 두 모델을 번갈아 불러 이 잡음을 나눠 받게 했다.
+- **Claude 사용률:** 5시간 창이 0.06에서 0.08로 올랐다. 같은 시간에 팀장 세션도 돌아서 이 비교만의 몫은 아니다.
+- **실패 처리:** 표의 실패는 이번 실제 호출에서는 하나도 나지 않았다. 화면 상태는 가짜 실패로만 확인했다.
+
 ### 2.2 무료 한도
 
 `LLM_PROVIDER=groq`로 쓸 때의 Groq 한도다. 기본인 Claude는 공개된 한도가 없고, 팀장 계정의 구독 한도를 나눠 쓴다(2.1 비교).

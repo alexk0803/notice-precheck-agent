@@ -175,3 +175,167 @@ def test_summary_renders_from_rows_only(groq_replay):
     md = cm.summarize(groq_replay)
     assert "| groq | openai/gpt-oss-120b |" in md
     assert "LLM을 부르지 않는 묶음 24개: 모든 쪽과 반복에서 같음 = True" in md
+
+
+# 나란히 비교(--interleaved). 저장된 응답이나 가짜 답으로 네트워크 없이 돈다
+TWO_BUNDLES = ["dev-sale-popeye", "dev-sale-no-rate"]
+SONNET = cm.SIDES["sonnet"]
+GOOD_REPLY = json.dumps(
+    {
+        "claims": [
+            {
+                "target": "ポパイ",
+                "sale_type": "セール",
+                "discount_pct": 30,
+                "evidence": "30%OFF",
+            }
+        ]
+    },
+    ensure_ascii=False,
+)
+
+
+@pytest.fixture
+def fake_replies(monkeypatch):
+    """fake 방식의 답을 차례로 정하고, 파서가 받은 답을 남기게 한다."""
+    monkeypatch.setattr(cm.llm_module, "parse_reply", cm.recording_parse_reply)
+
+    def use(*replies):
+        queue = iter(replies)
+        monkeypatch.setattr(cm.llm_module, "fake_reply", lambda: (next(queue), 10))
+
+    return use
+
+
+def test_interleaved_alternates_who_goes_first(tmp_path):
+    sides = [REPLAY_SIDE, replace(SONNET, model=MODEL)]
+    cm.run_interleaved(
+        sides, tmp_path, 3, "recorded", TWO_BUNDLES, responses_dir=RESPONSES
+    )
+    for name, first_in_odd in (("groq", 0), ("sonnet", 1)):
+        rows = rows_of(tmp_path, name)
+        assert [(r["bundle_id"], r["repeat"]) for r in rows] == [
+            (b, n) for n in (1, 2, 3) for b in sorted(TWO_BUNDLES)
+        ]
+        assert [r["position"] for r in rows] == [
+            first_in_odd if r["repeat"] % 2 else 1 - first_in_odd for r in rows
+        ]
+        status = json.loads(cm.status_path(tmp_path, cm.SIDES[name]).read_text())
+        assert status == status | {"state": "done", "repeats_done": 3}
+
+
+def test_interleaved_stops_each_side_at_its_call_cap(tmp_path, fake_replies):
+    fake_replies(*[GOOD_REPLY] * 6)
+    cm.run_interleaved(
+        [cm.SIDES["groq"], SONNET], tmp_path, 2, "fake", TWO_BUNDLES, call_cap=3
+    )
+    for name in ("groq", "sonnet"):
+        assert len(rows_of(tmp_path, name)) == 3
+        status = json.loads(cm.status_path(tmp_path, cm.SIDES[name]).read_text())
+        assert status["state"] == "stopped: 이 쪽 호출 상한 3에 닿음"
+
+
+def test_unknown_bundle_is_refused():
+    with pytest.raises(SystemExit, match="dev-nope"):
+        cm.dev_paths(["dev-sale-popeye", "dev-nope"])
+
+
+def test_every_call_keeps_its_raw_reply_and_is_graded(tmp_path, fake_replies):
+    fenced = f"```json\n{GOOD_REPLY}\n```"
+    fake_replies(GOOD_REPLY, fenced, "not json", '{"claims": [{"target": "x"}]}')
+    cm.run_interleaved([SONNET], tmp_path, 2, "fake", TWO_BUNDLES)
+    rows = rows_of(tmp_path, "sonnet")
+    assert [c["reply"] for r in rows for c in r["calls"]] == [
+        GOOD_REPLY,
+        fenced,
+        "not json",
+        '{"claims": [{"target": "x"}]}',
+    ]
+    _, data = cm.head_to_head(tmp_path, {})
+    form = data["sonnet"]["format"]
+    assert (form["strict"]["ok"], form["lenient"]["ok"], form["strict"]["of"]) == (
+        1,
+        3,
+        4,
+    )
+    assert [b["problem"] for b in form["lenient"]["bad"]] == ["모델 응답이 JSON이 아님"]
+    assert data["sonnet"]["errors"]["parse"] == 1
+
+
+@pytest.mark.parametrize(
+    ("reply", "problem"),
+    [
+        (GOOD_REPLY, None),
+        ('{"claims": []}', None),
+        (
+            '{"claims": [{"target": null, "sale_type": null, "discount_pct": null, "evidence": null}]}',
+            None,
+        ),
+        (None, "답 없음"),
+        (f"```json\n{GOOD_REPLY}\n```", "답 전체가 JSON 하나가 아님"),
+        (GOOD_REPLY + "\n{}", "답 전체가 JSON 하나가 아님"),
+        ('{"claims": [], "note": 1}', "맨 위가 claims 하나만 가진 객체가 아님"),
+        ('{"claims": {}}', "claims가 목록이 아님"),
+        (
+            '{"claims": [{"target": "x", "sale_type": "y", "discount_pct": 30}]}',
+            "판매의 키가 target, sale_type, discount_pct, evidence가 아님",
+        ),
+        (GOOD_REPLY.replace("30,", '"30",'), "discount_pct가 str"),
+        (GOOD_REPLY.replace("30,", "30.0,"), "discount_pct가 float"),
+        (GOOD_REPLY.replace("30,", "true,"), "discount_pct가 bool"),
+    ],
+)
+def test_strict_format(reply, problem):
+    assert cm.strict_problem(reply) == problem
+
+
+def test_live_result_is_compared_with_replay_of_saved_response(tmp_path):
+    cm.run_interleaved(
+        [SONNET], tmp_path, 2, "recorded", TWO_BUNDLES, responses_dir=RESPONSES
+    )
+    _, data = cm.head_to_head(tmp_path, {"sonnet": RESPONSES})
+    assert data["sonnet"]["reproducibility"] == {"match": 4, "of": 4, "mismatches": []}
+
+    rows = rows_of(tmp_path, "sonnet")
+    rows[1]["verdict"] = "releasable"
+    write_rows(tmp_path, "sonnet", rows)
+    md, data = cm.head_to_head(tmp_path, {"sonnet": RESPONSES})
+    [miss] = data["sonnet"]["reproducibility"]["mismatches"]
+    assert (miss["bundle_id"], miss["repeat"]) == (rows[1]["bundle_id"], 1)
+    assert miss["live"][0] == "releasable" and miss["saved"][0] == "blocked"
+    assert "| sonnet | claude-sonnet-5-5 |" in md and "3/4 (75%)" in md
+
+
+def test_main_interleaved_writes_comparison_without_spending(tmp_path, monkeypatch):
+    monkeypatch.setenv("LLM_FAKE", "timeout")
+    monkeypatch.setattr(
+        cm,
+        "install_recorders",
+        lambda: monkeypatch.setattr(
+            cm.llm_module, "parse_reply", cm.recording_parse_reply
+        ),
+    )
+    cm.main(
+        [
+            "--out",
+            str(tmp_path),
+            "--interleaved",
+            "--mode",
+            "fake",
+            "--sides",
+            "groq",
+            "sonnet",
+            "--bundles",
+            *TWO_BUNDLES,
+            "--repeats",
+            "2",
+        ]
+    )
+    data = json.loads((tmp_path / "compare.json").read_text("utf-8"))
+    assert {n: m["errors"]["timeout"] for n, m in data.items()} == {
+        "groq": 4,
+        "sonnet": 4,
+    }
+    assert "쪽을 번갈아 차례로 불러 잰 값" in (tmp_path / "summary.md").read_text(
+        "utf-8"
+    )

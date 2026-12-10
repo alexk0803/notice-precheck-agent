@@ -2,9 +2,15 @@
 
     python -m tools.compare_models --out 폴더 [--sides groq haiku ...] [--env-file .env]
     python -m tools.compare_models --out 폴더 --summarize-only
+    python -m tools.compare_models --out 폴더 --interleaved --sides groq sonnet \
+        --bundles dev-sale-popeye ... --repeats 5 --call-cap 60 --replay groq=폴더 sonnet=폴더
 
 쪽(side)마다 프로세스 하나를 동시에 띄우고, 쪽 안에서는 반복을 차례로 돈다. 결과는 묶음과 반복마다
 한 줄씩 rows-<쪽>.jsonl에, 판정은 summary.md에 쓴다. 저장소 안에는 쓰지 않는다.
+
+--interleaved는 프로세스 하나에서 차례로 돈다. 반복마다, 묶음마다 모든 쪽을 부르고, 먼저 부르는 쪽을 반복의
+홀짝으로 바꾼다. 지연을 다른 쪽과 겹치지 않게 재고, 시간에 따른 변화가 어느 쪽에도 쏠리지 않게 하려는 것이다.
+이때는 형식, 지연, 실패, 저장된 응답과의 일치를 compare.md와 compare.json에도 쓴다(head_to_head).
 
 - Groq: agent.llm.post_json을 감싸 응답 헤더의 x-ratelimit-*와 보고된 모델을 남긴다.
 - Claude: claude -p의 출력을 stream-json으로 받아 rate_limit_event, 답한 모델, 생각 토큰을 남기고,
@@ -24,13 +30,14 @@ import re
 import subprocess
 import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from statistics import median
 from types import SimpleNamespace
 
 from agent import LlmClient, LlmError, check_bundle, load_bundle
 from agent import llm as llm_module
+from agent.discount import parse_claims
 from agent.llm import LimitReached
 from eval.score import score_bundle
 from tools.verify import GOLDSET, bundle_paths
@@ -75,9 +82,17 @@ class StopSide(Exception):
     """이 쪽을 더 부르지 않는다. 검사가 삼키지 않게 LlmError가 아니다."""
 
 
-# 지금 호출 한 건에서 일어난 HTTP 요청이나 CLI 실행. 프로세스 하나가 한 쪽만 차례로 돌아서 하나로 충분하다
+# 지금 호출 한 건에서 일어난 HTTP 요청이나 CLI 실행. 프로세스 하나가 호출을 한 번에 하나씩 해서 하나로 충분하다
 ATTEMPTS: list[dict] = []
+# 지금 호출 한 건에서 에이전트의 파서가 받은 답 원문. 어느 공급자든, fake든 같은 자리에서 남긴다
+REPLIES: list[str] = []
 ORIGINAL_POST_JSON = llm_module.post_json
+ORIGINAL_PARSE_REPLY = llm_module.parse_reply
+
+
+def recording_parse_reply(reply: str) -> dict:
+    REPLIES.append(reply)
+    return ORIGINAL_PARSE_REPLY(reply)
 
 
 def recording_post_json(url, headers, body, timeout):
@@ -101,7 +116,7 @@ def recording_post_json(url, headers, body, timeout):
                 ((data or {}).get("choices") or [{}])[0]
                 .get("message", {})
                 .get("content")
-            )[:500]
+            )
             if isinstance(data, dict)
             else None,
         }
@@ -163,13 +178,13 @@ def recording_run(args, **kwargs):
         subtype=(result or {}).get("subtype"),
         api_error_status=(result or {}).get("api_error_status"),
         duration_api_ms=(result or {}).get("duration_api_ms"),
+        duration_ms=(result or {}).get("duration_ms"),
         cost_usd=(result or {}).get("total_cost_usd"),
         error_text=str((result or {}).get("result"))[:300]
         if (result or {}).get("is_error") or not result
         else None,
         stderr=done.stderr.decode("utf-8", errors="replace")[-300:] or None,
-        # 답이 JSON이 아닐 때 무엇을 냈는지 보려고 남긴다
-        reply=str((result or {}).get("result"))[:500],
+        reply=str((result or {}).get("result")),
     )
     stdout = json.dumps(result).encode("utf-8") if result else done.stdout
     return subprocess.CompletedProcess(done.args, done.returncode, stdout, done.stderr)
@@ -177,6 +192,7 @@ def recording_run(args, **kwargs):
 
 def install_recorders():
     llm_module.post_json = recording_post_json
+    llm_module.parse_reply = recording_parse_reply
     llm_module.subprocess = SimpleNamespace(
         run=recording_run, TimeoutExpired=subprocess.TimeoutExpired
     )
@@ -223,6 +239,7 @@ class RecordingClient(LlmClient):
         if self.guard and (reason := self.guard()):
             raise StopSide(reason)
         ATTEMPTS.clear()
+        REPLIES.clear()
         tokens_before = self.total_tokens
         started = time.monotonic()
         failure = None
@@ -238,6 +255,8 @@ class RecordingClient(LlmClient):
                     "tokens": self.total_tokens - tokens_before,
                     "error_class": error_class(failure, ATTEMPTS),
                     "error_text": str(failure)[:300] if failure else None,
+                    # 파서가 받은 답 원문. 재생했거나 답을 받기 전에 실패했으면 None
+                    "reply": REPLIES[-1] if REPLIES else None,
                     "attempts": list(ATTEMPTS),
                 }
             )
@@ -249,8 +268,18 @@ def reported_models(calls: list[dict]) -> list[str]:
     )
 
 
-def bundle_row(side: Side, repeat: int, path: Path, client: RecordingClient) -> dict:
-    """묶음 하나를 돌려 채점한 한 줄."""
+def signature(report) -> list[list]:
+    """판정 항목마다 (검사, 상태, 두 쪽 값). 저장된 응답을 재생한 결과와 견줄 때 쓴다."""
+    return sorted(
+        ([f.check, f.status, *(s.value for s in f.sides)] for f in report.findings),
+        key=json.dumps,
+    )
+
+
+def bundle_row(
+    side: Side, repeat: int, path: Path, client: RecordingClient, position: int = 0
+) -> dict:
+    """묶음 하나를 돌려 채점한 한 줄. position은 같은 반복, 같은 묶음에서 몇 번째로 불렀는지다."""
     expected = json.loads(
         path.with_name(f"{path.stem}.expected.json").read_text("utf-8")
     )
@@ -271,7 +300,9 @@ def bundle_row(side: Side, repeat: int, path: Path, client: RecordingClient) -> 
         "bundle_id": report.bundle_id,
         "kind": score.kind,
         "repeat": repeat,
+        "position": position,
         "verdict": report.verdict,
+        "findings": signature(report),
         "as_expected": score.as_expected,
         "reason_match": score.reason_match,
         # tests/test_dev_replay.py와 같은 통과: 판정이 기준대로고, 확인 불가면 이유도 맞다
@@ -289,6 +320,10 @@ def bundle_row(side: Side, repeat: int, path: Path, client: RecordingClient) -> 
 
 def dev_paths(bundle_ids=None) -> list[Path]:
     paths = [p for folder, p in bundle_paths(GOLDSET) if folder == "dev"]
+    if bundle_ids is not None and (
+        unknown := set(bundle_ids) - {p.stem for p in paths}
+    ):
+        raise SystemExit(f"개발용 묶음에 없음: {', '.join(sorted(unknown))}")
     return [p for p in paths if bundle_ids is None or p.stem in bundle_ids]
 
 
@@ -322,6 +357,70 @@ def load_groq_key(env_file: Path):
     raise SystemExit(f"{env_file}에 GROQ_API_KEY가 없음")
 
 
+class SideRun:
+    """한 쪽의 호출 객체, 줄 파일, 상태 파일. 만들면 그 쪽 파일을 새로 쓴다.
+
+    call_cap이 있으면 이 쪽 호출이 거기에 닿은 뒤로는 부르지 않는다.
+    """
+
+    def __init__(self, side: Side, out: Path, mode, responses_dir, call_cap=None):
+        self.side, self.out, self.call_cap = side, out, call_cap
+        self.rows_path = out / f"rows-{side.name}.jsonl"
+        self.rows_path.write_text("", encoding="utf-8")
+        self.calls = 0
+        self.status = {
+            "claude_calls": 0,
+            "limit_errors": 0,
+            "state": "running",
+            "repeats_done": 0,
+        }
+        self.client = RecordingClient(
+            mode, responses_dir, False, side.provider, side.model, guard=self.guard
+        )
+        self.save_status()
+
+    @property
+    def running(self) -> bool:
+        return self.status["state"] == "running"
+
+    def save_status(self):
+        status_path(self.out, self.side).write_text(
+            json.dumps(self.status), encoding="utf-8"
+        )
+
+    def finish(self, state: str):
+        self.status["state"] = state
+        self.save_status()
+
+    def guard(self):
+        if self.call_cap is not None and self.calls >= self.call_cap:
+            return f"이 쪽 호출 상한 {self.call_cap}에 닿음"
+        if self.side.provider != "claude":
+            return None
+        calls, limits = claude_totals(self.out)
+        if calls >= CLAUDE_CALL_CAP - CAP_MARGIN:
+            return f"Claude 호출 상한 {CLAUDE_CALL_CAP}에 닿음 ({calls})"
+        if limits >= CLAUDE_LIMIT_STOP:
+            return f"Claude 한도 오류가 모두 {limits}번"
+        return None
+
+    def write(self, row):
+        with self.rows_path.open("a", encoding="utf-8", newline="\n") as file:
+            file.write(json.dumps(row, ensure_ascii=False) + "\n")
+        self.calls += len(row["calls"])
+        if self.side.provider == "claude":
+            self.status["claude_calls"] += len(row["calls"])
+        self.status["limit_errors"] += row["error_class"] == "limit"
+        self.save_status()
+
+    def step(self, repeat: int, path: Path, position: int = 0):
+        """묶음 하나를 돌려 쓴다. 한도 오류가 났거나 상한에 닿았으면 StopSide."""
+        row = bundle_row(self.side, repeat, path, self.client, position)
+        self.write(row)
+        if row["error_class"] == "limit":
+            raise StopSide(f"{row['bundle_id']}에서 한도 오류")
+
+
 def run_side(
     side: Side, out: Path, mode="live", bundle_ids=None, responses_dir=None
 ) -> Path:
@@ -329,60 +428,56 @@ def run_side(
 
     mode와 responses_dir은 시험용이다. recorded로 저장된 응답을 재생하면 네트워크 없이 돈다.
     """
-    rows_path = out / f"rows-{side.name}.jsonl"
-    rows_path.write_text("", encoding="utf-8")
-    status = {
-        "claude_calls": 0,
-        "limit_errors": 0,
-        "state": "running",
-        "repeats_done": 0,
-    }
-
-    def save_status():
-        status_path(out, side).write_text(json.dumps(status), encoding="utf-8")
-
-    def guard():
-        if side.provider != "claude":
-            return None
-        calls, limits = claude_totals(out)
-        if calls >= CLAUDE_CALL_CAP - CAP_MARGIN:
-            return f"Claude 호출 상한 {CLAUDE_CALL_CAP}에 닿음 ({calls})"
-        if limits >= CLAUDE_LIMIT_STOP:
-            return f"Claude 한도 오류가 모두 {limits}번"
-        return None
-
-    def write(row):
-        with rows_path.open("a", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps(row, ensure_ascii=False) + "\n")
-        if side.provider == "claude":
-            status["claude_calls"] += len(row["calls"])
-        status["limit_errors"] += row["error_class"] == "limit"
-        save_status()
-
-    client = RecordingClient(
-        mode, responses_dir, False, side.provider, side.model, guard=guard
-    )
-    save_status()
+    run = SideRun(side, out, mode, responses_dir)
     try:
         if side.probe:
-            row = probe_row(side, client)
-            write(row)
+            row = probe_row(side, run.client)
+            run.write(row)
             if not row["ok"]:
-                status["state"] = "not available"
-                return rows_path
+                run.finish("not available")
+                return run.rows_path
         for repeat in range(1, side.repeats + 1):
             for path in dev_paths(bundle_ids):
-                row = bundle_row(side, repeat, path, client)
-                write(row)
-                if row["error_class"] == "limit":
-                    raise StopSide(f"{row['bundle_id']}에서 한도 오류")
-            status["repeats_done"] = repeat
-        status["state"] = "done"
+                run.step(repeat, path)
+            run.status["repeats_done"] = repeat
+        run.finish("done")
     except StopSide as stop:
-        status["state"] = f"stopped: {stop}"
-    finally:
-        save_status()
-    return rows_path
+        run.finish(f"stopped: {stop}")
+    return run.rows_path
+
+
+def run_interleaved(
+    sides: list[Side],
+    out: Path,
+    repeats: int,
+    mode="live",
+    bundle_ids=None,
+    responses_dir=None,
+    call_cap=None,
+) -> None:
+    """프로세스 하나에서 차례로 돈다. 반복마다, 묶음마다 모든 쪽을 한 번씩 부른다.
+
+    홀수 반복은 sides 순서로, 짝수 반복은 거꾸로 부른다. 한 쪽이 멈춰도 다른 쪽은 계속한다.
+    """
+    runs = [SideRun(s, out, mode, responses_dir, call_cap) for s in sides]
+    paths = dev_paths(bundle_ids)
+    for repeat in range(1, repeats + 1):
+        order = runs if repeat % 2 else runs[::-1]
+        for path in paths:
+            for position, run in enumerate(order):
+                if not run.running:
+                    continue
+                try:
+                    run.step(repeat, path, position)
+                except StopSide as stop:
+                    run.finish(f"stopped: {stop}")
+        for run in runs:
+            if run.running:
+                run.status["repeats_done"] = repeat
+                run.save_status()
+    for run in runs:
+        if run.running:
+            run.finish("done")
 
 
 def probe_row(side: Side, client: RecordingClient) -> dict:
@@ -625,7 +720,7 @@ def claude_limit_summary(infos: list[dict]) -> str:
     return f"상태 {statuses}, 사용률 {used}, 초과 사용 {overage}"
 
 
-def summarize(out: Path) -> str:
+def summarize(out: Path, concurrent: bool = True) -> str:
     rows = load_rows(out)
     by_side = {n: [r for r in rows if r["side"] == n] for n in SIDES}
     by_side = {n: r for n, r in by_side.items() if r}
@@ -646,7 +741,12 @@ def summarize(out: Path) -> str:
         "",
         (
             f"LLM을 부르는 개발용 묶음 {len(llm_bundles)}개. 통과는 판정이 기준대로이고, 확인 불가 "
-            "묶음이면 이유도 맞는 것이다(tests/test_dev_replay.py와 같다). 지연은 쪽들을 동시에 돌려 잰 값이다."
+            "묶음이면 이유도 맞는 것이다(tests/test_dev_replay.py와 같다). "
+            + (
+                "지연은 쪽들을 동시에 돌려 잰 값이다."
+                if concurrent
+                else "지연은 프로세스 하나에서 쪽을 번갈아 차례로 불러 잰 값이다."
+            )
         ),
         "",
     ]
@@ -751,6 +851,221 @@ def summarize(out: Path) -> str:
     return "\n".join(md) + "\n"
 
 
+# 엄격한 형식에서 판매 하나가 가져야 하는 키와 형. 값은 그 형이거나 null이다
+CLAIM_TYPES = {"target": str, "sale_type": str, "discount_pct": int, "evidence": str}
+
+
+def strict_problem(reply: str | None) -> str | None:
+    """엄격한 형식에 어긋난 이유. 맞으면 None.
+
+    답 전체가 JSON 객체 하나이고(앞뒤 공백만 허용, 코드 블록 표시 없음), 키는 claims 하나이고, claims는
+    목록이고, 판매마다 키가 CLAIM_TYPES의 넷이고 값이 그 형이나 null이다. discount_pct에 참·거짓은 안 된다.
+    """
+    if reply is None:
+        return "답 없음"
+    try:
+        data = json.loads(reply)
+    except ValueError:
+        return "답 전체가 JSON 하나가 아님"
+    if not isinstance(data, dict) or set(data) != {"claims"}:
+        return "맨 위가 claims 하나만 가진 객체가 아님"
+    if not isinstance(data["claims"], list):
+        return "claims가 목록이 아님"
+    for claim in data["claims"]:
+        if not isinstance(claim, dict) or set(claim) != set(CLAIM_TYPES):
+            return "판매의 키가 target, sale_type, discount_pct, evidence가 아님"
+        for key, kind in CLAIM_TYPES.items():
+            if claim[key] is not None and type(claim[key]) is not kind:
+                return f"{key}가 {type(claim[key]).__name__}"
+    return None
+
+
+def lenient_problem(reply: str | None) -> str | None:
+    """에이전트의 파서(parse_reply와 parse_claims)가 받지 않는 이유. 받으면 None."""
+    if reply is None:
+        return "답 없음"
+    try:
+        parse_claims(ORIGINAL_PARSE_REPLY(reply))
+    except LlmError as error:
+        return str(error)
+    return None
+
+
+def replay_result(side: Side, path: Path, responses_dir: Path) -> tuple[str, list]:
+    """이 쪽 모델의 저장된 응답을 재생한 (판정, 판정 항목 모양)."""
+    client = LlmClient("recorded", responses_dir, False, side.provider, side.model)
+    report = check_bundle(load_bundle(path), client)
+    return report.verdict, signature(report)
+
+
+def spread(values: list[float]) -> dict:
+    return {
+        "n": len(values),
+        "p50": percentile(values, 0.5),
+        "p95": percentile(values, 0.95),
+        "max": max(values, default=None),
+    }
+
+
+def side_metrics(name: str, rows: list[dict], responses_dir: Path | None) -> dict:
+    """한 쪽의 형식, 지연, 실패, 저장된 응답과의 일치, 기준대로를 모은다."""
+    rows = [r for r in rows if r["kind"] != "probe"]
+    calls = [(r, c) for r in rows for c in r["calls"]]
+    stats = side_stats(rows, {r["bundle_id"] for r in rows})
+    noncompliant = {"strict": [], "lenient": []}
+    for r, c in calls:
+        for kind, check in (("strict", strict_problem), ("lenient", lenient_problem)):
+            if problem := check(c["reply"]):
+                noncompliant[kind].append(
+                    {
+                        "bundle_id": r["bundle_id"],
+                        "repeat": r["repeat"],
+                        "problem": problem,
+                        "reply": c["reply"],
+                    }
+                )
+    claude_attempts = [
+        a for _, c in calls for a in c["attempts"] if a.get("duration_api_ms")
+    ]
+    by_position: dict[int, list[float]] = {}
+    for r, c in calls:
+        by_position.setdefault(r.get("position", 0), []).append(c["elapsed_s"])
+
+    replays, mismatches = {}, []
+    if responses_dir is not None:
+        side = SIDES[name]
+        for bundle_id in sorted({r["bundle_id"] for r in rows}):
+            [path] = dev_paths([bundle_id])
+            replays[bundle_id] = replay_result(side, path, responses_dir)
+        for r in rows:
+            verdict, saved = replays[r["bundle_id"]]
+            if (r["verdict"], r["findings"]) != (verdict, saved):
+                mismatches.append(
+                    {
+                        "bundle_id": r["bundle_id"],
+                        "repeat": r["repeat"],
+                        "live": [r["verdict"], r["findings"]],
+                        "saved": [verdict, saved],
+                    }
+                )
+    bundles = sorted(stats["passes"])
+    return {
+        "side": name,
+        "model": SIDES[name].model,
+        "rows": len(rows),
+        "calls": len(calls),
+        "format": {
+            kind: {"ok": len(calls) - len(found), "of": len(calls), "bad": found}
+            for kind, found in noncompliant.items()
+        },
+        "latency_call": spread([c["elapsed_s"] for _, c in calls]),
+        "latency_bundle": spread([r["elapsed_s"] for r in rows]),
+        "latency_by_position": {
+            str(p): median(v) for p, v in sorted(by_position.items())
+        },
+        # claude -p를 띄우고 닫는 데 든 시간. 벽시계 시간에서 CLI가 보고한 API 시간을 뺀다
+        "cli_overhead": spread(
+            [a["elapsed_s"] - a["duration_api_ms"] / 1000 for a in claude_attempts]
+        ),
+        "api_time": spread([a["duration_api_ms"] / 1000 for a in claude_attempts]),
+        "errors": stats["failures"],
+        "error_texts": stats["error_texts"],
+        "http_429": stats["http_429"],
+        "retry_after": stats["retry_after"],
+        "groq_headers": groq_header_summary(stats["groq_headers"]),
+        "claude_limits": claude_limit_summary(stats["rate_limits"]),
+        "reproducibility": None
+        if responses_dir is None
+        else {
+            "match": len(rows) - len(mismatches),
+            "of": len(rows),
+            "mismatches": mismatches,
+        },
+        "as_expected": {
+            "rows_ok": sum(r["ok"] for r in rows),
+            "of": len(rows),
+            "bundles_all_ok": [b for b in bundles if all(stats["passes"][b])],
+            "bundles": len(bundles),
+            "passes": {b: marks(stats["passes"][b]) for b in bundles},
+        },
+    }
+
+
+def share(part: int, whole: int) -> str:
+    return f"{part}/{whole} ({part / whole:.0%})" if whole else "-"
+
+
+def head_to_head(out: Path, replay_dirs: dict[str, Path]) -> tuple[str, dict]:
+    """--interleaved 결과를 쪽마다 한 줄로 모은 표와 그 근거. (마크다운, JSON으로 쓸 값)."""
+    rows = load_rows(out)
+    names = [n for n in SIDES if any(r["side"] == n for r in rows)]
+    data = {
+        n: side_metrics(n, [r for r in rows if r["side"] == n], replay_dirs.get(n))
+        for n in names
+    }
+    md = [
+        "# 같은 묶음 나란히 비교",
+        "",
+        "프로세스 하나에서 반복마다, 묶음마다 쪽을 번갈아 차례로 불렀다(홀수 반복은 앞쪽 먼저, 짝수 반복은 뒤쪽 먼저).",
+        "",
+        "| 쪽 | 모델 | 형식 엄격 | 형식 관대 | 호출 p50/p95/max 초 | 묶음 p50/p95/max 초 | 실패 | 저장된 응답과 같음 | 기준대로 (줄, 모든 반복 묶음) |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for n, m in data.items():
+        f, call, bundle = m["format"], m["latency_call"], m["latency_bundle"]
+        errors = ", ".join(f"{k} {v}" for k, v in m["errors"].items() if v) or "0"
+        repro = m["reproducibility"]
+        ok = m["as_expected"]
+        md.append(
+            f"| {n} | {m['model']} | {share(f['strict']['ok'], f['strict']['of'])} "
+            f"| {share(f['lenient']['ok'], f['lenient']['of'])} "
+            f"| {fmt(call['p50'])}/{fmt(call['p95'])}/{fmt(call['max'])} "
+            f"| {fmt(bundle['p50'])}/{fmt(bundle['p95'])}/{fmt(bundle['max'])} | {errors} "
+            f"| {share(repro['match'], repro['of']) if repro else '-'} "
+            f"| {share(ok['rows_ok'], ok['of'])}, {len(ok['bundles_all_ok'])}/{ok['bundles']} |"
+        )
+    md += ["", "## 묶음별 기준대로 (O 통과, X 아님. 반복 순서)", ""]
+    md += ["| 묶음 | " + " | ".join(names) + " |", "| --- |" + " --- |" * len(names)]
+    for b in sorted({r["bundle_id"] for r in rows if r["kind"] != "probe"}):
+        md.append(
+            f"| {b} | "
+            + " | ".join(data[n]["as_expected"]["passes"].get(b, "-") for n in names)
+            + " |"
+        )
+    md += ["", "## 쪽마다", ""]
+    for n, m in data.items():
+        md.append(f"### {n}")
+        md.append("")
+        md.append(
+            f"- 부른 순서별 호출 지연 중앙값(0이 먼저): {m['latency_by_position']}"
+        )
+        if m["cli_overhead"]["n"]:
+            o, a = m["cli_overhead"], m["api_time"]
+            md.append(
+                f"- CLI 시간(벽시계 - API 시간) p50/p95/max: {fmt(o['p50'])}/{fmt(o['p95'])}/{fmt(o['max'])}초, "
+                f"API 시간 p50/p95/max: {fmt(a['p50'])}/{fmt(a['p95'])}/{fmt(a['max'])}초 ({o['n']}번)"
+            )
+        if SIDES[n].provider == "groq":
+            md.append(f"- 429 {m['http_429']}번, retry-after {m['retry_after'] or '-'}")
+            md.append(f"- 헤더: {json.dumps(m['groq_headers'], ensure_ascii=False)}")
+        else:
+            md.append(f"- 사용 한도: {m['claude_limits']}")
+        md.append(f"- 오류 글: {m['error_texts'] or '없음'}")
+        for kind in ("strict", "lenient"):
+            for bad in m["format"][kind]["bad"]:
+                md.append(
+                    f"- 형식 {kind} 어긋남: {bad['bundle_id']} 반복 {bad['repeat']}: {bad['problem']}: "
+                    f"`{(bad['reply'] or '')[:200]}`"
+                )
+        for miss in (m["reproducibility"] or {}).get("mismatches", []):
+            md.append(
+                f"- 저장된 응답과 다름: {miss['bundle_id']} 반복 {miss['repeat']}: "
+                f"실제 {json.dumps(miss['live'], ensure_ascii=False)} / 저장 {json.dumps(miss['saved'], ensure_ascii=False)}"
+            )
+        md.append("")
+    return "\n".join(md), data
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True, help="결과 폴더(저장소 밖)")
@@ -758,11 +1073,64 @@ def main(argv=None):
     parser.add_argument("--env-file", type=Path, default=REPO / ".env")
     parser.add_argument("--only", choices=list(SIDES), help=argparse.SUPPRESS)
     parser.add_argument("--summarize-only", action="store_true")
+    parser.add_argument(
+        "--interleaved",
+        action="store_true",
+        help="프로세스 하나에서 쪽을 번갈아 차례로 부른다",
+    )
+    parser.add_argument("--bundles", nargs="+", help="돌릴 개발용 묶음 아이디")
+    parser.add_argument("--repeats", type=int, help="쪽마다 정한 반복 수 대신 쓴다")
+    parser.add_argument(
+        "--call-cap", type=int, help="--interleaved에서 쪽마다 호출 상한"
+    )
+    parser.add_argument(
+        "--replay",
+        nargs="+",
+        default=[],
+        metavar="쪽=폴더",
+        help="저장된 응답 폴더. 실제 결과와 그 재생 결과를 견준다",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("live", "fake"),
+        default="live",
+        help="fake는 돈을 쓰지 않고 도구만 돌려 본다(LLM_FAKE)",
+    )
     args = parser.parse_args(argv)
     out = args.out.resolve()
     if out.is_relative_to(REPO):
         raise SystemExit("결과는 저장소 밖에 쓴다")
     out.mkdir(parents=True, exist_ok=True)
+    sides = [SIDES[n] for n in args.sides]
+    if args.repeats:
+        sides = [replace(s, repeats=args.repeats) for s in sides]
+
+    if args.interleaved:
+        replay_dirs = {}
+        for item in args.replay:
+            name, _, folder = item.partition("=")
+            replay_dirs[name] = Path(folder)
+        if not args.summarize_only:
+            if args.mode == "live" and any(s.provider == "groq" for s in sides):
+                load_groq_key(args.env_file)
+            install_recorders()
+            run_interleaved(
+                sides,
+                out,
+                args.repeats or min(s.repeats for s in sides),
+                args.mode,
+                args.bundles,
+                call_cap=args.call_cap,
+            )
+        md, data = head_to_head(out, replay_dirs)
+        (out / "compare.md").write_text(md, encoding="utf-8", newline="\n")
+        (out / "compare.json").write_text(
+            json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8"
+        )
+        (out / "summary.md").write_text(
+            summarize(out, concurrent=False), encoding="utf-8", newline="\n"
+        )
+        return
 
     if args.only:
         side = SIDES[args.only]
