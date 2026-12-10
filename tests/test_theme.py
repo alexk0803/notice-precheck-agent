@@ -37,9 +37,24 @@ def test_theme_font_is_a_file_the_app_serves():
     assert (ROOT / "app" / "static" / "Pretendard-OFL.txt").is_file()
 
 
+def test_every_weight_the_theme_uses_has_its_own_file_with_the_same_range():
+    """굵기마다 파일이 하나씩 있고, 넷은 이름과 범위가 같다.
+
+    Streamlit은 본문 굵기(baseFontWeight, 없으면 400)에서 +100, +200, +300을 얻어 쓴다.
+    파일이 없는 굵기는 브라우저가 가까운 굵기로 그리거나 굵게 흉내 낸다.
+    """
+    weights = {int(face["weight"]) for face in FONT_FACES}
+    assert len(weights) == len(FONT_FACES)
+    base = CONFIG["theme"].get("baseFontWeight", 400)
+    assert {base, base + 100, base + 200, base + 300} <= weights
+    assert set(CONFIG["theme"]["headingFontWeights"]) <= weights
+    assert len({face["family"] for face in FONT_FACES}) == 1
+    assert len({face["unicodeRange"] for face in FONT_FACES}) == 1
+
+
 def test_font_draws_hangul_and_digits_and_leaves_japanese_and_symbols_to_the_system():
     for char in "가힣ㄱ0%:·→":
         assert covered(char), char
-    # 일본어는 이 글꼴에 일부만 있어 한 줄 안에서 글꼴이 섞인다. ①, ※, 「」는 이 글꼴에서 작게 나온다
+    # 일본어는 이 서브셋에 없어 시스템 글꼴로 그린다. ①, ※, 「」는 Pretendard에서 작게 나온다
     for char in "あア日３①※「」":
         assert not covered(char), char
