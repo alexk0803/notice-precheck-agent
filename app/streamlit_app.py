@@ -10,6 +10,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import streamlit as st
 
+from app.fresh import forget_changed
+
+# main에 합친 코드와 샘플 묶음은 Reboot 없이 다음 실행에서 새로 읽는다. 그래서 아래 import가 이 뒤에 온다
+if forget_changed():
+    st.cache_data.clear()
+
 from agent import Report
 from agent.wording import original_lang, original_text
 from app.handling import Decision, Release, bundle_state, finding_key
