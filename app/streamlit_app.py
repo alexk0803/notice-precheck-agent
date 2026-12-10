@@ -9,9 +9,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import streamlit as st
 
-from agent import check_bundle, make_llm
 from agent.wording import original_lang, original_text
 from app.handling import Decision, Release, bundle_state, finding_key
+from app.limits import (
+    check_within_limits,
+    demo_llm,
+    show_calls_left,
+    show_limit_notice,
+    too_long,
+)
 from app.view import (
     CHECK_LABEL,
     CHOICE_HINT,
@@ -22,19 +28,25 @@ from app.view import (
     FLOW_NOW,
     METHOD_LABEL,
     MODE_LABEL,
+    SETTING_FIELDS,
     STATUS_COLOR,
     STATUS_LABEL,
     WORDING_DOCS,
     cards,
     edited_bundle,
+    expected_line,
     first_sample_index,
     flow_line,
     headline,
+    item_line,
+    load_expected,
     load_samples,
     period_text,
     quote_text,
     sample_label,
+    setting_row_name,
     side_source,
+    usage_line,
     value_text,
 )
 
@@ -114,20 +126,30 @@ def show_refusal(where: str):
         st.warning(refused[1])
 
 
-def intake(samples: dict[str, dict]) -> dict:
-    """샘플을 고르고 문구와 할인율을 고친다. 검사할 묶음(고친 사본)을 돌려준다."""
+def setting_input(field: str, label: str, value, key: str):
+    """설정 칸 하나. 참거짓은 체크 상자, 수는 숫자 칸이다. 할인율만 100을 넘지 않는다."""
+    if isinstance(value, bool):
+        return st.checkbox(label, value, key=key)
+    top = 100 if field == "discount_pct" else None
+    return st.number_input(
+        label, min_value=0, max_value=top, value=value, step=1, key=key
+    )
+
+
+def intake(samples: dict[str, dict], expected: dict[str, dict]) -> dict:
+    """샘플을 고르고 문구와 설정을 고친다. 검사할 묶음(고친 사본)을 돌려준다."""
     bundle_ids = list(samples)
     bundle_id = st.selectbox(
         "샘플 묶음",
         bundle_ids,
         index=first_sample_index(bundle_ids),
-        format_func=lambda i: sample_label(samples[i]),
+        format_func=lambda i: sample_label(samples[i], expected.get(i)),
         key="sample",
         on_change=forget_report,
     )
     bundle = samples[bundle_id]
 
-    st.subheader("문구")
+    st.subheader("문구", anchor=False)
     wording = {}
     for doc in WORDING_DOCS:
         if doc in bundle["wording"]:
@@ -143,22 +165,28 @@ def intake(samples: dict[str, dict]) -> dict:
                 translation = bundle["wording"][doc]["ko"]
                 st.caption("번역: " + translation.replace("\n", "  \n"))
 
-    st.subheader("설정")
+    st.subheader("설정", anchor=False)
     settings = bundle["event_settings"]
-    discounts = [
-        st.number_input(
-            f"{row['target']} / {row['sale_type']} 할인율(%)",
-            min_value=0,
-            max_value=100,
-            value=row["discount_pct"],
-            step=1,
-            key=f"{bundle_id}:discount:{i}",
-        )
-        for i, row in enumerate(settings.get("sales", []))
-    ]
+    edits = {
+        field: [
+            setting_input(
+                field,
+                f"{setting_row_name(bundle, row)} {label}",
+                row[column],
+                f"{bundle_id}:{field}:{i}",
+            )
+            for i, row in enumerate(settings.get(table, []))
+        ]
+        for field, (table, column, label) in SETTING_FIELDS.items()
+    }
     if period := settings.get("period"):
         st.text(f"기간: {period_text(period)}")
-    return edited_bundle(bundle, wording, discounts)
+    if items := bundle.get("item_info"):
+        with st.expander(f"아이템 정보 {len(items)}개"):
+            st.caption("검사가 설정과 대조하는 기준 값이에요. 여기서는 고칠 수 없어요.")
+            for item in items:
+                st.text(item_line(item))
+    return edited_bundle(bundle, wording, edits)
 
 
 def show_handling(finding):
@@ -192,16 +220,23 @@ def show_handling(finding):
     show_refusal(card)
 
 
-def show_report(report, previous_verdict):
+def show_report(report, previous_verdict, expected: dict | None):
     state = current_state()
-    STATE_ALERT[state](headline(state, previous_verdict, report.findings))
+    # 칸 키(verdict, card-*, flow)는 style.css가 모양을 잡을 때 쓴다
+    with st.container(key="verdict"):
+        STATE_ALERT[state](headline(state, previous_verdict, report.findings))
+    st.caption(usage_line(report))
+    if expected:
+        # 기준 답안은 고치기 전 샘플의 답이라, 고친 묶음이면 그렇다고 적는다
+        note = " (고치기 전 샘플의 답이에요)" if st.session_state.report_edited else ""
+        st.caption(expected_line(expected) + note)
     if release := st.session_state.release:
         st.text(
             f"해제: {release.who} · {release.at:%m-%d %H:%M} KST · 사유: {release.reason}"
         )
 
-    for finding in cards(report.findings):
-        with st.container(border=True):
+    for i, finding in enumerate(cards(report.findings)):
+        with st.container(border=True, key=f"card-{finding.status}-{i}"):
             color = STATUS_COLOR[finding.status]
             st.markdown(
                 f":{color}-badge[{STATUS_LABEL[finding.status]}] "
@@ -228,8 +263,10 @@ def show_report(report, previous_verdict):
                     f"{side_source(right.ref)} {value_text(right.ref, right.value)}"
                 )
 
+    # 담당자는 처리 버튼과 차단 해제가 기록에 남기는 이름이라 그 둘 가까이에 둔다
+    st.text_input("담당자", "데모 담당자", key="who")
     if state == "blocked":
-        st.subheader("차단 해제")
+        st.subheader("차단 해제", anchor=False)
         st.caption("누가, 언제, 어떤 사유로 풀었는지 처리 기록에 남아요.")
         st.text_input("해제 사유", key="release_reason")
         st.button("사유를 적고 해제", on_click=unblock)
@@ -237,7 +274,7 @@ def show_report(report, previous_verdict):
 
 
 def show_log():
-    st.subheader("처리 기록")
+    st.subheader("처리 기록", anchor=False)
     if st.session_state.log:
         st.table(st.session_state.log, hide_index=True)
     else:
@@ -245,9 +282,11 @@ def show_log():
 
 
 st.set_page_config(page_title="출고 전 검수", layout="wide")
-st.title("이벤트 공지 출고 전 검수")
+# 색과 글자 크기는 .streamlit/config.toml의 테마, 테마로 못 하는 것만 style.css에 둔다
+st.html(Path(__file__).with_name("style.css"))
+st.title("이벤트 공지 출고 전 검수", anchor=False)
 # 어느 호출 방식과 모델로 검수하는지 늘 보인다
-llm = make_llm(RESPONSES_DIR)
+llm = demo_llm(RESPONSES_DIR)
 st.markdown(
     f":gray-badge[샘플 데이터] :blue-badge[{MODE_LABEL[llm.mode]} · {llm.model}]"
 )
@@ -258,34 +297,48 @@ if "decisions" not in st.session_state:
 check_tab, comparison_tab = st.tabs(["검수", "비교표"])
 with check_tab:
     # 흐름 띠는 맨 위에 있지만 검수 버튼을 처리한 뒤에 그린다
-    flow = st.empty()
+    flow = st.container(key="flow")
     # 접수는 왼쪽, 리포트는 오른쪽. 고치고 다시 검수하는 동안 리포트가 같은 화면에 남는다
     intake_column, report_column = st.columns(2, gap="large")
     with intake_column:
-        st.header("접수")
-        edited = intake(st.cache_data(load_samples)(SAMPLE_DIR))
+        st.header("접수", anchor=False)
+        samples = st.cache_data(load_samples)(SAMPLE_DIR)
+        expected = st.cache_data(load_expected)(SAMPLE_DIR)
+        edited = intake(samples, expected)
         if st.button("검수", type="primary"):
-            previous = st.session_state.get("report")
-            st.session_state.previous_verdict = previous.verdict if previous else None
-            st.session_state.report = check_bundle(edited, make_llm(RESPONSES_DIR))
-            forget_handling()
+            if refusal := too_long(edited):
+                forget_report()
+                st.error(refusal)
+            else:
+                previous = st.session_state.get("report")
+                st.session_state.previous_verdict = (
+                    previous.verdict if previous else None
+                )
+                st.session_state.report = check_within_limits(edited, RESPONSES_DIR)
+                st.session_state.report_edited = edited != samples[edited["bundle_id"]]
+                forget_handling()
+        show_calls_left(RESPONSES_DIR)
 
     with report_column:
-        st.header("리포트")
+        st.header("리포트", anchor=False)
         if "report" in st.session_state:
-            st.text_input("담당자", "데모 담당자", key="who")
-            show_report(st.session_state.report, st.session_state.previous_verdict)
+            report = st.session_state.report
+            show_limit_notice(report)
+            show_report(
+                report,
+                st.session_state.previous_verdict,
+                expected.get(report.bundle_id),
+            )
         else:
             st.caption("샘플을 고르고 검수를 누르면 여기에 리포트가 나와요.")
         show_log()
 
     state = current_state()
-    with flow.container():
+    with flow:
         st.markdown(flow_line(state))
         st.caption(FLOW_NOW[state][1])
 
 with comparison_tab:
-    st.header("비교표")
     st.table(
         [
             {"방법": row} | dict.fromkeys(COMPARISON_COLUMNS, "미측정")

@@ -1,0 +1,16 @@
+{
+  "model": "claude-sonnet-5-5",
+  "instruction_sha256": "b5c6ca60e3c46169359cbde3b21287a16ce5d5401df90d0c479fd8c2e8f8638e",
+  "text": "【週末限定】\n「週末限定セール」で「まんまるクッションソファ」が半額！\n開催期間：3/13(土)0:00～3/14(日)23:59",
+  "response": {
+    "claims": [
+      {
+        "target": "まんまるクッションソファ",
+        "sale_type": "週末限定セール",
+        "discount_pct": 50,
+        "evidence": "「週末限定セール」で「まんまるクッションソファ」が半額！"
+      }
+    ]
+  },
+  "total_tokens": 967
+}

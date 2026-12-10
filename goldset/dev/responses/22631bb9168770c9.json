@@ -1,0 +1,16 @@
+{
+  "model": "claude-sonnet-5-5",
+  "instruction_sha256": "b5c6ca60e3c46169359cbde3b21287a16ce5d5401df90d0c479fd8c2e8f8638e",
+  "text": "「秋のセール」で「もみじクッキー」が3割引！",
+  "response": {
+    "claims": [
+      {
+        "target": "もみじクッキー",
+        "sale_type": "秋のセール",
+        "discount_pct": 30,
+        "evidence": "「秋のセール」で「もみじクッキー」が3割引！"
+      }
+    ]
+  },
+  "total_tokens": 927
+}

@@ -1,0 +1,41 @@
+# 화면 테마. 심사위원 PC와 폰에서 같은 모양으로 보이도록 밝은 테마로 고정한다(docs/build-plan.md 5.3).
+# 빨강·주황·회색은 판정(치명적·경고·확인 불가)에만 쓰고, 검수 버튼과 탭은 먹색으로 둔다.
+
+[client]
+# 개발용 Deploy 단추를 숨긴다
+toolbarMode = "minimal"
+
+[theme]
+base = "light"
+primaryColor = "#1f2328"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f6f8fa"
+textColor = "#1f2328"
+borderColor = "#d1d9e0"
+showWidgetBorder = true
+baseRadius = "6px"
+buttonRadius = "6px"
+baseFontSize = 15
+headingFontSizes = ["1.75rem", "1.25rem", "1rem"]
+headingFontWeights = [700, 600, 600]
+paddingTop = "1rem"
+paddingBottom = "3rem"
+# 배지 색. 글자 색은 배경 위에서 4.5:1을 넘는다
+redColor = "#cf222e"
+redBackgroundColor = "#ffebe9"
+redTextColor = "#a40e26"
+orangeColor = "#bc4c00"
+orangeBackgroundColor = "#fff1e5"
+orangeTextColor = "#953800"
+grayColor = "#59636e"
+grayBackgroundColor = "#eff2f5"
+grayTextColor = "#424a53"
+greenColor = "#1a7f37"
+greenBackgroundColor = "#dafbe1"
+greenTextColor = "#116329"
+blueColor = "#0969da"
+blueBackgroundColor = "#ddf4ff"
+blueTextColor = "#0550ae"
+violetColor = "#8250df"
+violetBackgroundColor = "#fbefff"
+violetTextColor = "#6639ba"

@@ -1,0 +1,22 @@
+{
+  "model": "claude-sonnet-5-5",
+  "instruction_sha256": "b5c6ca60e3c46169359cbde3b21287a16ce5d5401df90d0c479fd8c2e8f8638e",
+  "text": "【冬のごほうびセール】\n「冬のごほうびセール」で対象アイテムがお得です！\n・「ゆきうさぎのマフラー」３０％ＯＦＦ\n・「こおりの結晶ピアス」１５％ＯＦＦ\n■開催期間\n１/８（金）１５:００～１/１４（木）２３:５９",
+  "response": {
+    "claims": [
+      {
+        "target": "ゆきうさぎのマフラー",
+        "sale_type": "冬のごほうびセール",
+        "discount_pct": 30,
+        "evidence": "「ゆきうさぎのマフラー」３０％ＯＦＦ"
+      },
+      {
+        "target": "こおりの結晶ピアス",
+        "sale_type": "冬のごほうびセール",
+        "discount_pct": 15,
+        "evidence": "「こおりの結晶ピアス」１５％ＯＦＦ"
+      }
+    ]
+  },
+  "total_tokens": 1114
+}

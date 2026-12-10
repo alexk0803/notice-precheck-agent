@@ -1,0 +1,20 @@
+{
+  "about": "일본어 재등장 공지. 설정은 레플리카를 허용했는데 아이템 정보는 레플리카 불가라 차단되고, 접수 설정의 레플리카 허용을 끄면 출고 가능이 된다(LLM을 쓰지 않는 검사)",
+  "mode": "recorded",
+  "steps": [
+    ["expect", "저장된 응답"],
+    ["pick", "dev-mock-r07-replica"],
+    ["check"],
+    ["expect", "차단 · 치명적 1"],
+    ["expect", "레플리카"],
+    ["expect", "설정은 레플리카 허용인데 아이템 정보는 레플리카 불가"],
+    ["expect", "아이템 정보 · しずくの和傘 · 레플리카"],
+    ["expect", "아이템 정보 1 › 레플리카"],
+    ["shoot", "1-blocked"],
+    ["set_replica", "しずくの和傘", false],
+    ["check"],
+    ["expect", "차단 → 출고 가능"],
+    ["expect", "しずくの和傘 레플리카 허용: false"],
+    ["shoot", "2-releasable"]
+  ]
+}

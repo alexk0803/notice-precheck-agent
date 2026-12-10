@@ -68,8 +68,21 @@ def test_every_finding_is_within_its_check_coverage():
                 "event_settings[テストアイテム].price",
                 "item_info[テストアイテム].list_price",
             ),
+            {"price"},
+            id="정가 쌍",
+        ),
+        pytest.param(
+            (
+                "event_settings[テストアイテム].replica_eligible",
+                "item_info[テストアイテム].replica_eligible",
+            ),
+            {"replica"},
+            id="레플리카 쌍",
+        ),
+        pytest.param(
+            ("event_settings[テストアイテム].price", "item_info[テストアイテム].price"),
             set(),
-            id="문구가 끼지 않은 쌍",
+            id="정가와 맞추지 않은 가격 쌍",
         ),
         pytest.param(
             ("event_settings[テストアイテム/テストセール].discount_pct",),

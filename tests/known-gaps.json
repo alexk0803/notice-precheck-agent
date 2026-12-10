@@ -1,0 +1,6 @@
+{
+  "dev-mock-n03-hangaku": {
+    "reason": "半額은 공지에서 센 할인율(notice_rates)에 들어가지 않아 확인 불가가 됨",
+    "issue": 61
+  }
+}

@@ -7,7 +7,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
 
-from agent import discount, weekday
+from agent import discount, price, replica, weekday
 from agent.llm import LlmClient
 from agent.report import LlmUsage, Report, verdict_of
 
@@ -15,7 +15,12 @@ SCHEMA_PATH = Path(__file__).resolve().parent.parent / "goldset" / "bundle.schem
 VALIDATOR = Draft202012Validator(json.loads(SCHEMA_PATH.read_text(encoding="utf-8")))
 
 # 검사 목록. 검사는 (묶음, LLM) -> 판정 목록인 함수이고, 새 검사는 여기와 COVERAGE에 더한다
-CHECKS = (discount.check_discount, weekday.check_weekday)
+CHECKS = (
+    discount.check_discount,
+    weekday.check_weekday,
+    price.check_price,
+    replica.check_replica,
+)
 
 # 검사마다 대조하는 쌍의 모양. 모양은 ref에서 대상을 뺀 {(문서, 항목), (문서, 항목)}이다.
 # 평가 스크립트는 기준 답안의 쌍을 맡은 검사가 없으면 "검사 없음"으로 센다(구현 계획서 3.2).
@@ -28,6 +33,19 @@ COVERAGE: dict[str, frozenset[frozenset[tuple[str, str]]]] = {
         frozenset({(doc, f"{role}_weekday"), (doc, f"{role}_date")})
         for doc in weekday.DOCS
         for role in ("start", "end")
+    ),
+    price.CHECK: frozenset(
+        {frozenset({("event_settings", "price"), ("item_info", "list_price")})}
+    ),
+    replica.CHECK: frozenset(
+        {
+            frozenset(
+                {
+                    ("event_settings", "replica_eligible"),
+                    ("item_info", "replica_eligible"),
+                }
+            )
+        }
     ),
 }
 
@@ -65,12 +83,18 @@ def covering(*refs: str) -> set[str]:
 def check_bundle(bundle: dict, llm: LlmClient) -> Report:
     """모든 검사를 돌리고 묶음 판정을 붙인다. LLM 말고는 밖과 주고받지 않는다."""
     started = time.monotonic()
-    calls, tokens = llm.calls, llm.total_tokens
+    calls, tokens, live_calls = llm.calls, llm.total_tokens, llm.live_calls
     findings = tuple(f for check in CHECKS for f in check(bundle, llm))
     return Report(
         bundle_id=bundle["bundle_id"],
         verdict=verdict_of(findings),
         findings=findings,
         elapsed_seconds=round(time.monotonic() - started, 2),
-        llm=LlmUsage(llm.mode, llm.model, llm.calls - calls, llm.total_tokens - tokens),
+        llm=LlmUsage(
+            llm.mode,
+            llm.model,
+            llm.calls - calls,
+            llm.total_tokens - tokens,
+            llm.live_calls - live_calls,
+        ),
     )

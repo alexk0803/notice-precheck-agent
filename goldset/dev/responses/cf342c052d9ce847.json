@@ -1,0 +1,16 @@
+{
+  "model": "claude-sonnet-5-5",
+  "instruction_sha256": "9cc927b51fb034589e3b3920e4de29589b2e22209c110c858b576db573b43637",
+  "text": "「겨울맞이 감사 세일」에서 「포근포근 머플러」를 30% 할인해요!",
+  "response": {
+    "claims": [
+      {
+        "target": "포근포근 머플러",
+        "sale_type": "겨울맞이 감사 세일",
+        "discount_pct": 30,
+        "evidence": "「겨울맞이 감사 세일」에서 「포근포근 머플러」를 30% 할인해요!"
+      }
+    ]
+  },
+  "total_tokens": 964
+}
