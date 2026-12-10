@@ -63,6 +63,7 @@ from app.view import (
     setting_row_name,
     setting_rows,
     side_source,
+    state_label,
     target_line,
     usage_line,
     value_text,
@@ -73,12 +74,10 @@ SAMPLE_DIR = Path(__file__).resolve().parent.parent / "goldset" / "dev"
 RESPONSES_DIR = SAMPLE_DIR / "responses"
 KST = timezone(timedelta(hours=9), "KST")
 STATE_ALERT = {"blocked": st.error, "releasable": st.success, "unblocked": st.info}
-USER_AVATAR = ":material/person:"
-BOT_AVATAR = ":material/fact_check:"
 
 
 class Round(NamedTuple):
-    """지난 검수 한 번. 그 리포트와 담당자가 거기에 한 처리를 함께 접어 둔다.
+    """지난 검수 한 번. 그 리포트와 담당자가 거기에 한 처리, 검수한 시각을 함께 접어 둔다.
 
     이전 판정은 바로 앞 차례의 리포트 판정이다. 샘플을 바꾸면 차례를 모두 비운다.
     """
@@ -86,6 +85,7 @@ class Round(NamedTuple):
     report: Report
     decisions: dict
     release: Release | None
+    at: datetime
 
 
 def forget_handling():
@@ -98,6 +98,7 @@ def forget_handling():
 def forget_report():
     st.session_state.pop("report", None)
     st.session_state.pop("previous_verdict", None)
+    st.session_state.pop("checked_at", None)
     st.session_state.rounds = []
     forget_handling()
 
@@ -336,7 +337,7 @@ def show_report(report, previous_verdict, expected: dict | None):
 
 
 def show_release():
-    """봇의 말이 아니라 담당자가 하는 일이라 말풍선 밖, 리포트 바로 아래에 둔다."""
+    """봇의 말이 아니라 담당자가 하는 일이라 리포트 바로 아래에 따로 둔다."""
     # 담당자는 처리 버튼과 차단 해제가 기록에 남기는 이름이라 그 둘 가까이에 둔다
     st.text_input("담당자", "데모 담당자", key="who")
     if current_state() == "blocked":
@@ -347,25 +348,58 @@ def show_release():
         show_refusal("release")
 
 
+def show_thread_head(event_name: str, state: str | None):
+    """대화 머리: 고른 묶음의 행사 이름과 지금 상태. 상태 앞 네모 표지와 색은 style.css가 칸 키로 그린다."""
+    with st.container(
+        horizontal=True,
+        vertical_alignment="bottom",
+        gap="small",
+        key=f"thread-{state or 'new'}",
+    ):
+        st.header(f"「{event_name}」", anchor=False, width="content")
+        st.markdown(state_label(state), width="content")
+
+
+def show_received(key: str, at: datetime, line: str):
+    """접수 줄: 가운데에 시각과 접수한 말, 양옆으로 가는 줄(style.css)."""
+    with st.container(
+        horizontal=True,
+        horizontal_alignment="center",
+        vertical_alignment="center",
+        wrap=False,
+        key=key,
+    ):
+        st.caption(f"`{at:%H:%M}`", width="content")
+        st.text(line, width="content")
+
+
+def show_speaker(key: str, name: str, at: datetime | None = None):
+    """말한 쪽 줄: 이름과 시각. 검수 봇 줄은 앞에 표지 그림을 style.css가 그린다."""
+    with st.container(horizontal=True, vertical_alignment="center", gap="small", key=key):
+        st.markdown(f"**{name}**", width="content")
+        if at:
+            st.caption(f"`{at:%H:%M}`", width="content")
+
+
 def show_rounds(event_name: str):
     """지난 검수는 접어 두어 지금 판정이 늘 대화 맨 위에 온다. 판정 줄과 카드 한 줄씩, 그때 한 처리만 남긴다."""
     if not (rounds := st.session_state.rounds):
         return
     with st.expander(f"지난 검수 {len(rounds)}회 보기"):
         previous = None
-        for past in rounds:
-            with st.chat_message("user", avatar=USER_AVATAR):
-                st.text(received_line(event_name, again=previous is not None))
+        for i, past in enumerate(rounds):
+            again = previous is not None
+            show_received(f"received-{i}", past.at, received_line(event_name, again))
+            show_speaker(f"bot-{i}", "검수 봇", past.at)
             state = bundle_state(past.report, past.decisions, past.release)
             findings = past.report.findings
-            with st.chat_message("assistant", avatar=BOT_AVATAR):
-                st.markdown(f"**{headline(state, previous, findings)}**")
-                for finding in cards(findings):
-                    st.markdown(brief_line(finding))
+            st.markdown(f"**{headline(state, previous, findings)}**")
+            for finding in cards(findings):
+                st.markdown(brief_line(finding))
             if lines := handled_lines(past.decisions, past.release):
-                with st.chat_message("user", avatar=USER_AVATAR):
-                    for line in lines:
-                        st.text(line)
+                show_speaker(f"person-{i}", "담당자")
+                for line in lines:
+                    st.text(line)
             previous = past.report.verdict
 
 
@@ -417,7 +451,8 @@ with check_tab:
 
     # 리포트는 검수 봇이 담당자에게 하는 말로 보인다. 담당자가 접수하면 봇이 판정과 고칠 곳을 답한다
     with report_column:
-        st.header("검수 봇", anchor=False)
+        # 대화 머리(행사 이름과 상태)는 맨 위에 있지만 검수 버튼을 처리한 뒤에 그린다
+        head = st.container()
         # 근거 보기: 고른 묶음의 문구와 설정. 접혀 있고, 카드에서 문구나 설정을 고친다고 고르면 펴진다(decide)
         with st.expander("근거 보기 · 문구와 설정", key="evidence", on_change="rerun"):
             edited = intake(bundle_id, samples[bundle_id])
@@ -436,11 +471,13 @@ with check_tab:
                             previous,
                             st.session_state.decisions,
                             st.session_state.release,
+                            st.session_state.checked_at,
                         )
                     )
                 st.session_state.previous_verdict = (
                     previous.verdict if previous else None
                 )
+                st.session_state.checked_at = datetime.now(KST)
                 st.session_state.report = check_within_limits(edited, RESPONSES_DIR)
                 st.session_state.report_edited = edited != samples[edited["bundle_id"]]
                 forget_handling()
@@ -452,16 +489,17 @@ with check_tab:
             report = st.session_state.report
             event_name = samples[report.bundle_id]["event_name"]
             show_rounds(event_name)
-            with st.chat_message("user", avatar=USER_AVATAR):
-                again = bool(st.session_state.rounds)
-                st.text(received_line(event_name, again))
-            with st.chat_message("assistant", avatar=BOT_AVATAR):
-                show_limit_notice(report)
-                show_report(
-                    report,
-                    st.session_state.previous_verdict,
-                    expected.get(report.bundle_id),
-                )
+            # 지금 차례: 가운데 접수 줄, 검수 봇 줄, 그 아래 리포트. 말풍선과 아바타는 두지 않는다
+            at = st.session_state.checked_at
+            again = bool(st.session_state.rounds)
+            show_received("received", at, received_line(event_name, again))
+            show_speaker("bot", "검수 봇", at)
+            show_limit_notice(report)
+            show_report(
+                report,
+                st.session_state.previous_verdict,
+                expected.get(report.bundle_id),
+            )
             show_release()
         else:
             st.caption("샘플을 고르고 검수를 누르면 여기에 리포트가 나와요.")
@@ -472,6 +510,8 @@ with check_tab:
         show_log()
 
     state = current_state()
+    with head:
+        show_thread_head(samples[bundle_id]["event_name"], state)
     with flow:
         st.markdown(flow_line(state))
         st.caption(FLOW_NOW[state][1])

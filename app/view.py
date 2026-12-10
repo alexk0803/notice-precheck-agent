@@ -288,8 +288,13 @@ def state_line(state: str, previous: str | None) -> str:
     return label
 
 
+def state_label(state: str | None) -> str:
+    """대화 머리의 상태 글. 리포트가 없으면 "검수 전"이다."""
+    return STATE_LABEL[state] if state else "검수 전"
+
+
 def received_line(event_name: str, again: bool) -> str:
-    """대화에서 담당자가 하는 말. "「겨울맞이 감사 세일」 묶음을 다시 접수했어요."."""
+    """대화의 접수 줄. "「겨울맞이 감사 세일」 묶음을 다시 접수했어요."."""
     return f"「{event_name}」 묶음을 {'다시 ' if again else ''}접수했어요."
 
 

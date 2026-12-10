@@ -568,7 +568,18 @@ def test_recheck_folds_earlier_rounds_and_keeps_one_verdict(recorded):
     assert fold.label == "지난 검수 2회 보기"
     past_verdict = "**차단 · 치명적 1 · 경고 0 · 확인 불가 0**"
     past_card = ":red-badge[치명적] 할인율 · 30% ≠ 10%"
-    assert [m.value for m in fold.markdown] == [past_verdict, past_card] * 2
+    # 차례마다 검수 봇 줄, 판정 줄, 카드 한 줄씩. 처리가 있었던 첫 차례에는 담당자 줄이 붙는다
+    assert [m.value for m in fold.markdown] == [
+        "**검수 봇**",
+        past_verdict,
+        past_card,
+        "**담당자**",
+        "**검수 봇**",
+        past_verdict,
+        past_card,
+    ]
+    # 접수 줄과 검수 봇 줄에는 그 차례를 검수한 시각이 붙는다
+    assert [bool(re.fullmatch(r"`\d\d:\d\d`", c.value)) for c in fold.caption] == [True] * 4
     assert [t.value for t in fold.text] == [
         "「あなただけのセール」 묶음을 접수했어요.",
         "할인율 · 공지 · わんわんポップアイ/あなただけのセール · 할인율 · 설정을 고친다",
@@ -580,6 +591,25 @@ def test_recheck_folds_earlier_rounds_and_keeps_one_verdict(recorded):
 
     at.radio(key="sample").set_value("dev-sale-two-rates").run()
     assert not [e for e in at.expander if e.label.startswith("지난 검수")]
+
+
+def test_thread_head_names_the_bundle_and_its_state(recorded):
+    """대화 머리에는 고른 묶음의 행사 이름과 지금 상태가 있다. 검수 전 → 차단 → 해제됨으로 바뀐다."""
+    at = open_sample("dev-sale-no-rate")
+    assert "「春のセール」" in [h.value for h in at.header]
+    assert "검수 전" in shown_values(at)
+
+    check(at)
+    assert "차단" in shown_values(at)
+    assert "검수 봇" in shown_values(at)
+    # 접수 줄과 검수 봇 줄에 같은 검수 시각이 고정폭 글자로 붙는다
+    times = [c for c in captions(at) if re.fullmatch(r"`\d\d:\d\d`", c)]
+    assert len(times) == 2 and times[0] == times[1]
+
+    fill(at, "해제 사유", "운영팀에 할인율 10%를 확인함")
+    press(at, "사유를 적고 해제")
+    assert "해제됨" in shown_values(at)
+    assert "차단" not in shown_values(at)
 
 
 def test_comparison_tab_shows_unmeasured(recorded):
