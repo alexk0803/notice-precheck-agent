@@ -5,11 +5,11 @@
     {
       "sides": [
         {
-          "ref": "notice[投稿ミッション].tag",
+          "ref": "notice[post-mission].tag",
           "value": "#ポケコロ15周年記念"
         },
         {
-          "ref": "event_settings[投稿ミッション].tag",
+          "ref": "event_settings[post-mission].tag",
           "value": "#ポケコロ15周年"
         }
       ],

@@ -6,7 +6,7 @@
       "sides": [
         {
           "ref": "notice[任命メッセージ].audience_condition",
-          "value": "当選者"
+          "value": "当選された20名の方"
         },
         {
           "ref": "audience_summary[任命メッセージ].audience_condition",
