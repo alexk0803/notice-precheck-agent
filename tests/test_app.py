@@ -10,12 +10,19 @@ from streamlit.testing.v1 import AppTest
 
 from agent.check import COVERAGE, check_bundle, load_bundle
 from agent.llm import LlmClient
+from agent.report import SEVERITY
+from app.limits import demo_llm
 from app.view import (
+    CHECK_LABEL,
+    CHECK_SCOPE,
     FIELD_LABEL,
     PATH_LABEL,
+    SCOPE_NOTE,
     SETTING_FIELDS,
     expected_line,
     load_expected,
+    load_samples,
+    scope_lines,
 )
 from tools.verify import bundle_paths
 
@@ -49,6 +56,50 @@ def badges(at: AppTest) -> str:
 
 def captions(at: AppTest) -> list[str]:
     return [c.value for c in at.caption]
+
+
+def test_bot_column_shows_check_scope_until_first_check(recorded):
+    """검수 전 빈 검수 봇 칸에는 검사 범위가 있고, 검수하면 리포트로 바뀐다."""
+    at = AppTest.from_file(str(APP), default_timeout=30).run()
+    assert not at.exception
+    shown = badges(at)
+    assert all(line in shown for line in scope_lines())
+    assert SCOPE_NOTE in shown
+
+    check(at)
+    assert at.error
+    assert SCOPE_NOTE not in badges(at)
+
+
+def test_check_scope_matches_each_check_method_and_severity(recorded):
+    """검사 범위가 실제 검사와 같다. 검사를 더하거나 판정 방법이나 심각도가 바뀌면 여기서 잡는다.
+
+    SCOPE_NOTE는 어긋나면 막는다고 말하고, 경고만 내는 검사는 이름으로 적는다. 경고만 내는 검사는
+    검사가 대조하는 항목(COVERAGE)의 심각도(SEVERITY)로 정한다. 개발용 묶음의 경고도 그 검사에서만 난다.
+    """
+    assert set(CHECK_SCOPE) == set(COVERAGE) == set(CHECK_LABEL)
+    severities = {
+        check: {SEVERITY[field] for shape in shapes for _, field in shape}
+        for check, shapes in COVERAGE.items()
+    }
+    # 한 검사가 치명적과 경고를 섞어 내면 "어긋나도 막지 않는다"를 검사 이름으로 말할 수 없다
+    assert all(len(levels) == 1 for levels in severities.values())
+    warning_only = {
+        check for check, levels in severities.items() if levels == {"warning"}
+    }
+    named = {check for check, label in CHECK_LABEL.items() if label in SCOPE_NOTE}
+    assert named == warning_only
+
+    methods, warned = {}, set()
+    samples = load_samples(ROOT / "goldset" / "dev")
+    for bundle in samples.values():
+        report = check_bundle(bundle, demo_llm(ROOT / "goldset" / "dev" / "responses"))
+        for finding in report.findings:
+            methods.setdefault(finding.check, set()).add(finding.method)
+            if finding.status == "warning":
+                warned.add(finding.check)
+    assert methods == {name: {method} for name, (_, method) in CHECK_SCOPE.items()}
+    assert warned <= warning_only
 
 
 def test_popeye_blocked_then_settings_fixed_is_releasable(recorded):

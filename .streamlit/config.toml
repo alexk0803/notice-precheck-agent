@@ -1,12 +1,19 @@
 # 화면 테마. 심사위원 PC와 폰에서 같은 모양으로 보이도록 밝은 테마로 고정한다(docs/build-plan.md 5.3).
 # 빨강·주황·회색은 판정(치명적·경고·확인 불가)에만 쓰고, 검수 버튼과 탭은 먹색으로 둔다.
+# 글꼴은 Pretendard 한 가족으로 한글, 숫자, 영문을 함께 그린다. 파일은 app/static/에 두고 앱이 직접 낸다(CDN 없음).
 
 [client]
 # 개발용 Deploy 단추를 숨긴다
 toolbarMode = "minimal"
 
+[server]
+# 글꼴 파일(app/static/)을 앱이 직접 낸다. 이 설정은 서버를 띄울 때만 읽어서, 바꾸면 Reboot해야 한다
+enableStaticServing = true
+
 [theme]
 base = "light"
+# 범위 밖의 글자(일본어 가나·한자, ①, ※, 「」)는 sans-serif, 곧 시스템 글꼴로 그린다
+font = "Pretendard, sans-serif"
 primaryColor = "#1f2328"
 backgroundColor = "#ffffff"
 secondaryBackgroundColor = "#f6f8fa"
@@ -15,7 +22,7 @@ borderColor = "#d1d9e0"
 showWidgetBorder = true
 baseRadius = "6px"
 buttonRadius = "6px"
-baseFontSize = 15
+baseFontSize = 16
 headingFontSizes = ["1.75rem", "1.25rem", "1rem"]
 headingFontWeights = [700, 600, 600]
 paddingTop = "1rem"
@@ -39,3 +46,35 @@ blueTextColor = "#0550ae"
 violetColor = "#8250df"
 violetBackgroundColor = "#fbefff"
 violetTextColor = "#6639ba"
+
+# Pretendard v1.3.9 굵기별 글꼴 넷(SIL OFL 1.1, 라이선스는 app/static/Pretendard-OFL.txt).
+# 파일은 저자가 배포본(Pretendard-1.3.9.zip의 web/static/woff2-subset/)에 넣은 서브셋을 그대로 쓴다.
+# 한글 2,780자와 라틴, 문장 부호만 들어 있어 넷을 합쳐 1,074,956바이트다(가변 글꼴 한 파일은 2,057,688바이트).
+# 가변 글꼴은 공식 서브셋이 없고, OFL의 예약 글꼴 이름(Pretendard) 때문에 같은 이름으로 직접 줄이지 않는다.
+# 굵기는 본문 400과 Streamlit이 거기서 얻는 500·600·700이다. 브라우저는 화면에 쓰인 굵기 파일만 받는다(잰 값은 docs/build-plan.md 5.3).
+# 범위는 라틴, 일반 문장 부호, 화살표, 한글이다. 일본어는 이 서브셋에 없어서 범위에서 빼고 시스템 글꼴로 그린다.
+# 원 숫자(①), ※, 「」는 Pretendard에서 작게 나와서 뺀다. 범위 안이어도 서브셋에 없는 도형(◆, ▼)은 시스템 글꼴로 그린다.
+# 넷의 범위는 같아야 한다. 빼는 글자와 굵기는 tests/test_theme.py가 지킨다
+[[theme.fontFaces]]
+family = "Pretendard"
+url = "app/static/Pretendard-Regular.subset.woff2"
+weight = "400"
+unicodeRange = "U+0000-024F, U+2000-203A, U+203C-206F, U+20A9, U+20AC, U+2190-21FF, U+2212, U+25A0-25FF, U+1100-11FF, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF"
+
+[[theme.fontFaces]]
+family = "Pretendard"
+url = "app/static/Pretendard-Medium.subset.woff2"
+weight = "500"
+unicodeRange = "U+0000-024F, U+2000-203A, U+203C-206F, U+20A9, U+20AC, U+2190-21FF, U+2212, U+25A0-25FF, U+1100-11FF, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF"
+
+[[theme.fontFaces]]
+family = "Pretendard"
+url = "app/static/Pretendard-SemiBold.subset.woff2"
+weight = "600"
+unicodeRange = "U+0000-024F, U+2000-203A, U+203C-206F, U+20A9, U+20AC, U+2190-21FF, U+2212, U+25A0-25FF, U+1100-11FF, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF"
+
+[[theme.fontFaces]]
+family = "Pretendard"
+url = "app/static/Pretendard-Bold.subset.woff2"
+weight = "700"
+unicodeRange = "U+0000-024F, U+2000-203A, U+203C-206F, U+20A9, U+20AC, U+2190-21FF, U+2212, U+25A0-25FF, U+1100-11FF, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF"

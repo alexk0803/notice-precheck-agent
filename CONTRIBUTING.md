@@ -210,5 +210,5 @@ PR과 `main` push마다 `.github/workflows/checks.yml`이 돈다.
 - Python 3.12를 쓴다. 의존성은 버전을 고정한 `requirements.txt` 하나로 맞춘다.
 - `.env.example`을 `.env`로 복사하고 자기 키를 넣는다.
 - 저장소는 제출 전까지 비공개다. 제출할 때의 공개 조건은 참가자 페이지를 따른다.
-- 데모는 Streamlit Community Cloud에 올린다. 배포는 저장소 관리자만 할 수 있어서 팀장이 한 번 배포하고, 그 뒤로는 `main`에 합치면 다시 배포된다. 합친 뒤에는 앱이 다음 실행에서 바뀐 `agent`·`app` 코드와 샘플 묶음을 새로 읽는다(`app/fresh.py`). Reboot은 Secrets나 `app/fresh.py` 자체를 바꿨을 때만 한다. 12시간 동안 방문이 없으면 잠들어서, 12/13~12/16에는 팀원이 아침과 저녁에 한 번씩 데모를 연다.
+- 데모는 Streamlit Community Cloud에 올린다. 배포는 저장소 관리자만 할 수 있어서 팀장이 한 번 배포하고, 그 뒤로는 `main`에 합치면 다시 배포된다. 합친 뒤에는 앱이 다음 실행에서 바뀐 `agent`·`app` 코드와 샘플 묶음을 새로 읽는다(`app/fresh.py`). Reboot은 Secrets, `app/fresh.py` 자체, `.streamlit/config.toml`의 `[server]` 설정을 바꿨을 때만 한다. 테마(`[theme]`)는 다음 접속에서 바로 바뀌지만, `[server]`는 서버를 띄울 때만 읽는다. 예를 들어 글꼴 파일을 내는 `server.enableStaticServing`을 켠 PR은 Reboot 전까지 글꼴만 시스템 글꼴로 보인다(12/11 로컬에서 확인). 12시간 동안 방문이 없으면 잠들어서, 12/13~12/16에는 팀원이 아침과 저녁에 한 번씩 데모를 연다.
 - 시험은 `python -m pytest`로 돌린다. 실제 LLM은 부르지 않는다.

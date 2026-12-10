@@ -35,9 +35,9 @@
 [class*="st-key-card-"] [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; gap: 0.5rem; }
 [class*="st-key-card-"] [data-testid="stColumn"] { min-width: 0; flex: 1 1 0; }
 
-/* 탭과 버튼은 손가락으로 누르기 쉬운 높이(44px) */
+/* 탭과 버튼은 손가락으로 누르기 쉬운 높이(44px). 검수 버튼은 샘플 옆 칸을 꽉 채우므로 폭은 칸에 맡긴다 */
 [data-testid="stTab"] { min-height: 2.75rem; padding: 0 0.5rem; }
-[data-testid="stBaseButton-primary"] { min-height: 2.75rem; min-width: 7rem; }
+[data-testid="stBaseButton-primary"] { min-height: 2.75rem; }
 [class*="st-key-card-"] [data-testid="stButton"] button { min-height: 2.75rem; padding: 0.25rem 0.5rem; }
 
 @media (max-width: 640px) {
