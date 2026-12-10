@@ -44,7 +44,7 @@ def hidden_input(tmp_path):
 
 
 def test_live_writes_public_aggregate_before_private_scores_and_serializes_sets(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, capsys
 ):
     live_environment(monkeypatch, tmp_path)
     monkeypatch.setattr(final, "make_llm", lambda *args, **kwargs: FakeLlm())
@@ -82,6 +82,7 @@ def test_live_writes_public_aggregate_before_private_scores_and_serializes_sets(
     scores = tmp_path / "eval" / "private" / "test-run" / "scores.json"
     assert writes == ["test-run.md", "scores.json"]
     assert "SECRET-HOLDOUT-ID" not in public.read_text(encoding="utf-8")
+    assert "SECRET-HOLDOUT-ID" not in capsys.readouterr().out
     saved = json.loads(scores.read_text(encoding="utf-8"))
     assert saved[0]["checks_ran"] == ["discount", "weekday"]
     expected = json.loads(json.dumps(asdict(score), default=sorted))
@@ -174,3 +175,37 @@ def test_non_live_preflight_never_starts_live_run(monkeypatch, capsys):
     monkeypatch.setattr(final, "run_live", unexpected_live)
     final.main([])
     assert "실제 API 호출 없음" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("mode", "provider"),
+    [(None, "claude"), ("recorded", "claude"), ("live", "groq")],
+)
+def test_live_requires_explicit_claude_configuration(
+    monkeypatch, tmp_path, mode, provider
+):
+    live_environment(monkeypatch, tmp_path)
+    if mode is None:
+        monkeypatch.delenv("LLM_MODE")
+    else:
+        monkeypatch.setenv("LLM_MODE", mode)
+    monkeypatch.setenv("LLM_PROVIDER", provider)
+
+    def unexpected_preflight(*args, **kwargs):
+        raise AssertionError("invalid environment must be rejected before a model call")
+
+    monkeypatch.setattr(final, "make_llm", unexpected_preflight)
+    with pytest.raises(ValueError, match="LLM_MODE=live, LLM_PROVIDER=claude"):
+        final.run_live(hidden_input(tmp_path), "env-check")
+
+
+def test_live_rejects_a_reused_run_id_before_preflight(monkeypatch, tmp_path):
+    live_environment(monkeypatch, tmp_path)
+    (tmp_path / "eval" / "private" / "already-used").mkdir(parents=True)
+
+    def unexpected_preflight(*args, **kwargs):
+        raise AssertionError("a reused run id must be rejected before a model call")
+
+    monkeypatch.setattr(final, "make_llm", unexpected_preflight)
+    with pytest.raises(ValueError, match="이미 시작했거나 저장한 실행"):
+        final.run_live(hidden_input(tmp_path), "already-used")
