@@ -226,7 +226,10 @@ def test_changing_sample_clears_report(recorded):
 
 def test_korean_weekday_fixed_in_notice_is_releasable(recorded):
     at = open_sample("dev-ko-weekday")
-    assert picked(at) == ("겨울 사진 공모전 `dev-ko-weekday`", "한국어 · 기준: 차단 · 요일")
+    assert picked(at) == (
+        "겨울 사진 공모전 `dev-ko-weekday`",
+        "한국어 · 기준: 차단 · 요일",
+    )
     assert not [c for c in captions(at) if c.startswith("번역:")]
     check(at)
     [verdict] = at.error
@@ -361,7 +364,10 @@ def test_every_checked_setting_has_an_intake_control():
 
 def test_japanese_sample_shows_translation_and_language(recorded):
     at = open_sample("dev-sale-popeye")
-    assert picked(at) == ("あなただけのセール `dev-sale-popeye`", "일본어 · 기준: 차단 · 할인율")
+    assert picked(at) == (
+        "あなただけのセール `dev-sale-popeye`",
+        "일본어 · 기준: 차단 · 할인율",
+    )
     assert any(c.startswith("번역: 「당신만을 위한 세일」") for c in captions(at))
 
 
@@ -379,7 +385,11 @@ def test_edited_notice_hides_stale_translation(recorded):
 
 def test_samples_with_the_same_event_name_are_told_apart(recorded):
     """목록은 보이는 이름으로 고른 것을 가린다. 행사 이름이 같은 묶음(겨울맞이 감사 세일 넷)도 저마다 골라진다."""
-    for bundle_id in ("dev-ko-winter-sale-fixed", "dev-ko-no-rate", "dev-ko-winter-sale"):
+    for bundle_id in (
+        "dev-ko-winter-sale-fixed",
+        "dev-ko-no-rate",
+        "dev-ko-winter-sale",
+    ):
         at = open_sample(bundle_id)
         assert at.radio(key="sample").value == bundle_id
         assert picked(at)[0] == f"겨울맞이 감사 세일 `{bundle_id}`"
@@ -491,14 +501,20 @@ def place(at: AppTest, node) -> tuple[int, ...] | None:
 
 @pytest.mark.parametrize(
     "label, reason",
-    [("문구를 고친다", ""), ("설정을 고친다", ""), ("오탐으로 기각한다", "공지의 30%가 맞음")],
+    [
+        ("문구를 고친다", ""),
+        ("설정을 고친다", ""),
+        ("오탐으로 기각한다", "공지의 30%가 맞음"),
+    ],
 )
 def test_handling_stays_in_place_after_a_choice(recorded, label, reason):
     """처리를 고른 뒤에도 사유 칸과 버튼 셋이 같은 자리에 남는다. 자리가 밀리면 브라우저가 다시 그려서
     Enter로 누른 버튼의 키보드 초점이 사라진다(#121). 고른 처리는 그 위에 늘 있는 칸에 나온다."""
     at = check(open_sample("dev-sale-popeye"))
     fields = [*at.text_input, *at.button]
-    before = {field.key: place(at, field) for field in fields if ":" in (field.key or "")}
+    before = {
+        field.key: place(at, field) for field in fields if ":" in (field.key or "")
+    }
     assert len(before) == 4
     if reason:
         fill(at, "기각 사유", reason)
@@ -614,7 +630,9 @@ def test_recheck_folds_earlier_rounds_and_keeps_one_verdict(recorded):
         past_card,
     ]
     # 접수 줄과 검수 봇 줄에는 그 차례를 검수한 시각이 붙는다
-    assert [bool(re.fullmatch(r"`\d\d:\d\d`", c.value)) for c in fold.caption] == [True] * 4
+    assert [bool(re.fullmatch(r"`\d\d:\d\d`", c.value)) for c in fold.caption] == [
+        True
+    ] * 4
     assert [t.value for t in fold.text] == [
         "「あなただけのセール」 묶음을 접수했어요.",
         "할인율 · 공지 · わんわんポップアイ/あなただけのセール · 할인율 · 설정을 고친다",
@@ -681,8 +699,13 @@ def test_quote_marks_card_values_in_the_checked_wording(recorded):
 def test_quote_escapes_wording_and_keeps_excerpts_it_cannot_find():
     """원문은 이스케이프한다. 두 근거 행이 같은 곳을 가리키면 표시 하나에 번호를 함께 달고,
     값을 못 찾으면 조각 전체에, 원문에 없는 조각(이어 붙인 조각)은 원문 줄 뒤에 따로 둔다."""
-    bundle = {"lang": "ko", "wording": {"notice": {"ko": "안내\n<b>30%</b> & 할인\n끝"}}}
-    setting = Side("event_settings[가].discount_pct", 10, "event_settings.sales[0].discount_pct")
+    bundle = {
+        "lang": "ko",
+        "wording": {"notice": {"ko": "안내\n<b>30%</b> & 할인\n끝"}},
+    }
+    setting = Side(
+        "event_settings[가].discount_pct", 10, "event_settings.sales[0].discount_pct"
+    )
     numbered = [
         Finding(
             "discount",

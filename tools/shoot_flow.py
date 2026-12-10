@@ -196,7 +196,9 @@ async def pick(cdp: Cdp, bundle_id: str):
         f".find(l => l.querySelector('code')?.innerText.trim() === {json.dumps(bundle_id)})"
     )
     await cdp.click(row)
-    await cdp.wait_for(f"{PICKED_SAMPLE} === {json.dumps(bundle_id)}", f"샘플 {bundle_id}")
+    await cdp.wait_for(
+        f"{PICKED_SAMPLE} === {json.dumps(bundle_id)}", f"샘플 {bundle_id}"
+    )
 
 
 async def open_evidence(cdp: Cdp):

@@ -250,8 +250,8 @@ def edited_bundle(
     lang = original_lang(bundle)
     for doc, text in wording.items():
         edited["wording"][doc][lang] = text
-    for field, values in settings.items():
-        table, column, _ = SETTING_FIELDS[field]
+    for name, values in settings.items():
+        table, column, _ = SETTING_FIELDS[name]
         for row, value in zip(setting_rows(edited["event_settings"], table), values):
             row[column] = value
     return edited
@@ -498,7 +498,11 @@ def mark_span(excerpt: str, sides: list[Side]) -> tuple[int, int]:
             if start < 0:
                 continue
             end = start + len(value)
-            if 0 < start and end < len(excerpt) and excerpt[start - 1] + excerpt[end] in BRACKETS:
+            if (
+                0 < start
+                and end < len(excerpt)
+                and excerpt[start - 1] + excerpt[end] in BRACKETS
+            ):
                 start, end = start - 1, end + 1
             return start, end
     return 0, len(excerpt)
@@ -537,8 +541,10 @@ def marked_line(text: str, span: tuple[int, int], marks: list[Mark]) -> str:
             numbers = ",".join(map(str, mark.numbers))
             parts += [
                 escape(text[at : mark.start]),
-                f'<mark class="{mark.status}">{escape(text[mark.start : mark.end])}'
-                f'<sup aria-hidden="true">{numbers}</sup></mark>',
+                (
+                    f'<mark class="{mark.status}">{escape(text[mark.start : mark.end])}'
+                    f'<sup aria-hidden="true">{numbers}</sup></mark>'
+                ),
             ]
             at = mark.end
     parts.append(escape(text[at:end]))
@@ -571,7 +577,13 @@ def quote_figure(numbered: list[Finding], bundle: dict) -> str | None:
                 if (at := text.find(excerpt)) >= 0:
                     add_mark(found, at + start, at + end, finding.status, number)
                 else:
-                    add_mark(loose.setdefault(excerpt, []), start, end, finding.status, number)
+                    add_mark(
+                        loose.setdefault(excerpt, []),
+                        start,
+                        end,
+                        finding.status,
+                        number,
+                    )
         lines = [marked_line(text, span, found) for span in line_spans(text, found)]
         lines += [marked_line(e, (0, len(e)), marks) for e, marks in loose.items()]
         if lines:

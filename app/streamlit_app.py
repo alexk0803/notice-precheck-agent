@@ -279,7 +279,10 @@ def show_handling(finding):
                 st.markdown(":gray-badge[오탐으로 기각함]")
                 st.text(f"기각 사유: {decision.reason}")
             else:
-                label, hint = CHOICE_LABEL[decision.choice], CHOICE_HINT[decision.choice]
+                label, hint = (
+                    CHOICE_LABEL[decision.choice],
+                    CHOICE_HINT[decision.choice],
+                )
                 st.markdown(f":violet-badge[{label}] {hint}")
     st.text_input(
         "기각 사유", key=f"{card}:reason", placeholder="오탐으로 기각할 때 적어요"
@@ -400,7 +403,9 @@ def show_received(key: str, at: datetime, line: str):
 
 def show_speaker(key: str, name: str, at: datetime | None = None):
     """말한 쪽 줄: 이름과 시각. 검수 봇 줄은 앞에 표지 그림을 style.css가 그린다."""
-    with st.container(horizontal=True, vertical_alignment="center", gap="small", key=key):
+    with st.container(
+        horizontal=True, vertical_alignment="center", gap="small", key=key
+    ):
         st.markdown(f"**{name}**", width="content")
         if at:
             st.caption(f"`{at:%H:%M}`", width="content")
@@ -441,7 +446,9 @@ st.set_page_config(page_title="출고 전 검수", layout="wide")
 st.html(Path(__file__).with_name("style.css"))
 # 머리줄: 제목 옆에 샘플 데이터라는 것과 어느 호출 방식, 모델로 검수하는지 늘 보인다
 llm = demo_llm(RESPONSES_DIR)
-with st.container(key="top", horizontal=True, vertical_alignment="bottom", gap="medium"):
+with st.container(
+    key="top", horizontal=True, vertical_alignment="bottom", gap="medium"
+):
     st.title("이벤트 공지 출고 전 검수", anchor=False, width="content")
     st.caption(f"샘플 데이터 · {MODE_LABEL[llm.mode]} · {llm.model}", width="content")
 st.session_state.setdefault("log", [])
