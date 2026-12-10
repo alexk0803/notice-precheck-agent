@@ -54,6 +54,7 @@ from app.view import (
     load_expected,
     load_samples,
     period_text,
+    quote_figure,
     quote_text,
     received_line,
     sample_caption,
@@ -99,6 +100,7 @@ def forget_report():
     st.session_state.pop("report", None)
     st.session_state.pop("previous_verdict", None)
     st.session_state.pop("checked_at", None)
+    st.session_state.pop("checked_bundle", None)
     st.session_state.rounds = []
     forget_handling()
 
@@ -289,12 +291,14 @@ def show_handling(finding):
     show_refusal(card)
 
 
-def show_report(report, previous_verdict, expected: dict | None):
+def show_report(report, previous_verdict, expected: dict | None, bundle: dict):
+    """리포트. bundle은 이 리포트를 낸 묶음(검수할 때의 문구와 설정)이라 문구 인용이 그 원문을 쓴다."""
     state = current_state()
-    # 칸 키(verdict, card-*, flow)는 style.css가 모양을 잡을 때 쓴다
+    numbered = cards(report.findings)
+    # 칸 키(verdict, quote, card-*, flow)는 style.css가 모양을 잡을 때 쓴다
     with st.container(key="verdict"):
         STATE_ALERT[state](headline(state, previous_verdict, report.findings))
-    st.markdown(bot_line(state, previous_verdict, report.findings))
+        st.markdown(bot_line(state, previous_verdict, report.findings))
     st.caption(usage_line(report))
     if expected:
         # 기준 답안은 고치기 전 샘플의 답이라, 고친 묶음이면 그렇다고 적는다
@@ -305,11 +309,17 @@ def show_report(report, previous_verdict, expected: dict | None):
             f"해제: {release.who} · {release.at:%m-%d %H:%M} KST · 사유: {release.reason}"
         )
 
-    for i, finding in enumerate(cards(report.findings)):
+    # 문구 인용: 카드가 가리키는 원문 줄에 교정 표시와 카드 번호. 원문을 이스케이프한 HTML이다
+    if figure := quote_figure(numbered, bundle):
+        with st.container(key="quote"):
+            st.markdown(figure, unsafe_allow_html=True)
+
+    for i, finding in enumerate(numbered):
         with st.container(border=True, key=f"card-{finding.status}-{i}"):
             color = STATUS_COLOR[finding.status]
+            # 카드 번호는 문구 인용의 표시 번호와 같다
             st.markdown(
-                f":{color}-badge[{STATUS_LABEL[finding.status]}] "
+                f"`{i + 1:02}` :{color}-badge[{STATUS_LABEL[finding.status]}] "
                 f"**{CHECK_LABEL.get(finding.check, finding.check)}** · "
                 f"{METHOD_LABEL[finding.method]}"
             )
@@ -478,6 +488,7 @@ with check_tab:
                     previous.verdict if previous else None
                 )
                 st.session_state.checked_at = datetime.now(KST)
+                st.session_state.checked_bundle = edited
                 st.session_state.report = check_within_limits(edited, RESPONSES_DIR)
                 st.session_state.report_edited = edited != samples[edited["bundle_id"]]
                 forget_handling()
@@ -499,6 +510,7 @@ with check_tab:
                 report,
                 st.session_state.previous_verdict,
                 expected.get(report.bundle_id),
+                st.session_state.checked_bundle,
             )
             show_release()
         else:

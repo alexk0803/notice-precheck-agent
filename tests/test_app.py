@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from agent import Finding, Side
 from agent.check import COVERAGE, check_bundle, load_bundle
 from agent.llm import LlmClient
 from agent.report import SEVERITY
@@ -22,6 +23,7 @@ from app.view import (
     expected_line,
     load_expected,
     load_samples,
+    quote_figure,
     scope_lines,
 )
 from tools.verify import bundle_paths
@@ -610,6 +612,76 @@ def test_thread_head_names_the_bundle_and_its_state(recorded):
     press(at, "사유를 적고 해제")
     assert "해제됨" in shown_values(at)
     assert "차단" not in shown_values(at)
+
+
+def quote(at: AppTest) -> str:
+    """판정 아래의 문구 인용(HTML). 없으면 빈 글이다."""
+    return next((m.value for m in at.markdown if m.value.startswith("<figure>")), "")
+
+
+def test_quote_marks_card_values_in_the_checked_wording(recorded):
+    """판정 아래 문구 인용: 카드가 가리키는 공지 줄을 원문 순서로 두고, 어긋난 값에 표시와 카드 번호를 단다.
+    번호는 카드 머리의 01, 02와 같다. 인용은 검수한 원문이라 문구를 고쳐도 다시 검수하기 전까지 그대로다."""
+    at = check(open_sample("dev-ko-winter-sale"))
+    assert quote(at) == (
+        "<figure><figcaption>공지 문구</figcaption><blockquote>"
+        "<p>이벤트 기간: 2026년 12월 18일(금) 15:00 ~ 12월 25일"
+        '<mark class="critical">(목)<sup aria-hidden="true">2</sup></mark> 23:59</p>'
+        '<p>- 「반짝반짝 눈꽃 장갑」 <mark class="critical">30%<sup aria-hidden="true">1</sup>'
+        "</mark> 할인</p></blockquote></figure>"
+    )
+    assert [m.value for m in at.markdown if m.value.startswith("`0")] == [
+        "`01` :red-badge[치명적] **할인율** · LLM이 뽑고 코드가 대조",
+        "`02` :red-badge[치명적] **요일** · 코드로 판정",
+    ]
+
+    [notice] = [t for t in at.text_area if t.label == "공지"]
+    notice.set_value(notice.value.replace("23:59", "23:59까지")).run()
+    assert "까지" not in quote(at)
+    check(at)
+    assert '(목)<sup aria-hidden="true">' in quote(at)
+    assert "23:59까지</p>" in quote(at)
+
+
+def test_quote_escapes_wording_and_keeps_excerpts_it_cannot_find():
+    """원문은 이스케이프한다. 두 카드가 같은 곳을 가리키면 표시 하나에 번호를 함께 달고,
+    값을 못 찾으면 조각 전체에, 원문에 없는 조각(이어 붙인 조각)은 원문 줄 뒤에 따로 둔다."""
+    bundle = {"lang": "ko", "wording": {"notice": {"ko": "안내\n<b>30%</b> & 할인\n끝"}}}
+    setting = Side("event_settings[가].discount_pct", 10, "event_settings.sales[0].discount_pct")
+    numbered = [
+        Finding(
+            "discount",
+            "critical",
+            (Side("notice[가].discount_pct", 30, "<b>30%</b> & 할인"), setting),
+            "",
+            "llm",
+            "compare",
+        ),
+        Finding(
+            "discount",
+            "unverifiable",
+            (Side("notice[가].discount_pct", None, "<b>30%</b> & 할인"), setting),
+            "",
+            "llm",
+            "extract",
+        ),
+        Finding(
+            "discount",
+            "unverifiable",
+            (Side("notice[나].discount_pct", None, "안내 / 끝"), setting),
+            "",
+            "llm",
+            "extract",
+        ),
+    ]
+    assert quote_figure(numbered, bundle) == (
+        "<figure><figcaption>공지 문구</figcaption><blockquote>"
+        '<p>&lt;b&gt;<mark class="critical">30%<sup aria-hidden="true">1,2</sup></mark>'
+        "&lt;/b&gt; &amp; 할인</p>"
+        '<p><mark class="unverifiable">안내 / 끝<sup aria-hidden="true">3</sup></mark></p>'
+        "</blockquote></figure>"
+    )
+    assert quote_figure(numbered[:0], bundle) is None
 
 
 def test_comparison_tab_shows_unmeasured(recorded):

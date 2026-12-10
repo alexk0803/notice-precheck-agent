@@ -1,6 +1,6 @@
 /* 화면 모양 중 테마(.streamlit/config.toml)로 못 하는 것만 둔다. 고치는 곳은 이 파일 하나다.
    선택자는 Streamlit의 data-testid와, 앱이 키를 준 칸(st-key-top, st-key-flow, st-key-queue-head, st-key-queue,
-   st-key-thread-*, st-key-received*, st-key-bot*, st-key-person-*, st-key-verdict, st-key-card-*)만 쓴다.
+   st-key-thread-*, st-key-received*, st-key-bot*, st-key-person-*, st-key-verdict, st-key-quote, st-key-card-*)만 쓴다.
    교정지 스타일(#121): 상자와 그림자 대신 굵은 먹줄과 가는 회색 줄로 칸을 나눈다. */
 
 /* 한국어는 낱말 중간에서 줄을 바꾸지 않는다. 숫자는 자리를 맞춘다.
@@ -120,9 +120,46 @@
 }
 .st-key-flow [data-testid="stCaptionContainer"] p { color: #1f2328; font-weight: 600; }
 
-/* 판정 줄은 리포트에서 가장 먼저 읽히는 글이다 */
-.st-key-verdict [data-testid="stAlertContainer"] { padding: 0.875rem 1rem; border: 1px solid currentColor; }
-.st-key-verdict [data-testid="stAlertContainer"] p { font-size: 1.25rem; font-weight: 700; }
+/* 판정 줄은 리포트에서 가장 먼저 읽히는 글이라 화면에서 가장 크다. 상자 대신 위에 굵은 먹줄(리포트의 시작).
+   글자 색은 Streamlit 알림의 판정 색(차단 빨강, 출고 가능 초록, 해제됨 파랑)이고, 알림(role=alert)은 그대로 둔다.
+   바로 아래 검수 봇의 말은 한 단계 작게 */
+.st-key-verdict { gap: 0.5rem; border-top: 2px solid #1f2328; padding-top: 1rem; }
+.st-key-verdict [data-testid="stAlertContainer"] { padding: 0; background: none; border: 0; }
+.st-key-verdict [data-testid="stAlertContainer"] p {
+  font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2;
+}
+.st-key-verdict [data-testid="stMarkdown"] p { font-size: 1.0625rem; color: #424a53; }
+
+/* 문구 인용(교정 표시): 카드가 가리키는 원문 줄. 이름(공지 문구)은 왼쪽 여백에 두고 폰에서는 위로 올린다.
+   어긋난 값에는 형광펜 밑줄과 카드 번호(고정폭)를 단다. 색은 판정 색(치명적 빨강, 경고 주황, 확인 불가 회색) */
+/* Streamlit은 마크다운 인용을 투명도 0.6으로 흐리게 하고(대비 4.25:1), 마크다운 칸 아래를 -1rem 당겨서 카드에 붙인다 */
+.st-key-quote [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
+.st-key-quote figure { display: flex; gap: 1rem; margin: 0; }
+.st-key-quote figcaption {
+  flex: none; width: 4.5rem; padding-top: 0.25rem; font-size: 0.75rem; font-weight: 600; color: #59636e;
+}
+.st-key-quote blockquote { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; opacity: 1; }
+.st-key-quote blockquote p { margin: 0; font-size: 1rem; line-height: 1.75; }
+.st-key-quote mark {
+  padding: 0 1px; color: inherit; font-weight: 700;
+  background: linear-gradient(transparent 58%, #ffebe9 58%); box-shadow: inset 0 -2px #cf222e;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.st-key-quote sup {
+  margin-left: 1px; font-family: "Source Code Pro", monospace; font-size: 0.6875rem; line-height: 0; color: #cf222e;
+}
+.st-key-quote mark.warning { background: linear-gradient(transparent 58%, #fff1e5 58%); box-shadow: inset 0 -2px #bc4c00; }
+.st-key-quote mark.warning sup { color: #bc4c00; }
+.st-key-quote mark.unverifiable { background: linear-gradient(transparent 58%, #eff2f5 58%); box-shadow: inset 0 -2px #59636e; }
+.st-key-quote mark.unverifiable sup { color: #59636e; }
+
+/* 카드 번호(01, 02)는 문구 인용의 표시 번호와 같다. 고정폭 글자로 바탕 없이, 판정 색 */
+[class*="st-key-card-"] [data-testid="stMarkdownContainer"] p code {
+  padding: 0; background: none; font-size: 0.875rem; font-weight: 700;
+}
+[class*="st-key-card-critical"] code { color: #cf222e; }
+[class*="st-key-card-warning"] code { color: #bc4c00; }
+[class*="st-key-card-unverifiable"] code { color: #59636e; }
 
 /* 카드 테두리는 판정 색. 판정 이름은 카드 안 배지에 글자로 있다 */
 [class*="st-key-card-critical"] { border-color: #ff8182 !important; }
@@ -144,7 +181,9 @@
 
 @media (max-width: 640px) {
   .st-key-flow { padding: 0.375rem 0.5rem; }
-  .st-key-verdict [data-testid="stAlertContainer"] p { font-size: 1.125rem; }
+  .st-key-verdict [data-testid="stAlertContainer"] p { font-size: 1.375rem; }
+  .st-key-quote figure { flex-direction: column; gap: 0.125rem; }
+  .st-key-quote figcaption { width: auto; padding-top: 0; }
   /* 카드 버튼 글이 길면 두 줄로 */
   [class*="st-key-card-"] [data-testid="stButton"] button p { font-size: 0.8125rem; white-space: normal; line-height: 1.25; }
 }

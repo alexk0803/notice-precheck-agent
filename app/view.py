@@ -2,7 +2,9 @@
 
 import copy
 import json
+from dataclasses import dataclass, field
 from datetime import date, datetime
+from html import escape
 from pathlib import Path
 
 from agent import Finding, Report, Side, load_bundle
@@ -469,6 +471,115 @@ def quote_text(side: Side) -> str | None:
         label = PATH_LABEL.get(name) or FIELD_LABEL.get(name, name)
         parts.append(f"{label} {int(index.rstrip(']')) + 1}" if index else label)
     return " › ".join(parts)
+
+
+# 문구 인용에서 값이 이 괄호에 싸여 있으면(요일) 괄호까지 긋는다. "25일(목)"의 "(목)"
+BRACKETS = ("()", "（）")
+
+
+@dataclass
+class Mark:
+    """문구 인용의 교정 표시 하나. 원문 안의 [start, end)에 긋고, 가리키는 카드 번호를 단다."""
+
+    start: int
+    end: int
+    status: str
+    numbers: list[int] = field(default_factory=list)
+
+
+def mark_span(excerpt: str, sides: list[Side]) -> tuple[int, int]:
+    """문구 조각에서 표시할 곳. 쪽의 값이 조각에 글자 그대로 있으면 그 값(괄호에 싸였으면 괄호까지),
+    없으면(일본어 "3割引", 응모 폼의 "7/2(金)") 조각 전체다."""
+    for side in sides:
+        if side.value is None:
+            continue
+        for value in dict.fromkeys((value_text(side.ref, side.value), str(side.value))):
+            start = excerpt.find(value) if value else -1
+            if start < 0:
+                continue
+            end = start + len(value)
+            if 0 < start and end < len(excerpt) and excerpt[start - 1] + excerpt[end] in BRACKETS:
+                start, end = start - 1, end + 1
+            return start, end
+    return 0, len(excerpt)
+
+
+def add_mark(marks: list[Mark], start: int, end: int, status: str, number: int):
+    """표시를 더한다. 이미 있는 표시와 겹치면 새로 긋지 않고 그 표시에 번호만 더한다(앞 카드의 색을 둔다)."""
+    for mark in marks:
+        if start < mark.end and mark.start < end:
+            mark.numbers.append(number)
+            return
+    marks.append(Mark(start, end, status, [number]))
+
+
+def line_spans(text: str, marks: list[Mark]) -> list[tuple[int, int]]:
+    """표시가 든 원문 줄의 처음과 끝을 원문 순서로. 표시가 줄을 넘으면 그 줄들을 한 덩어리로 둔다."""
+    spans: list[tuple[int, int]] = []
+    for mark in sorted(marks, key=lambda m: m.start):
+        start = text.rfind("\n", 0, mark.start) + 1
+        end = text.find("\n", mark.end)
+        end = len(text) if end < 0 else end
+        if spans and start <= spans[-1][1]:
+            spans[-1] = (spans[-1][0], max(spans[-1][1], end))
+        else:
+            spans.append((start, end))
+    return spans
+
+
+def marked_line(text: str, span: tuple[int, int], marks: list[Mark]) -> str:
+    """원문 한 덩어리를 이스케이프하고 그 안의 표시를 <mark>로 싼다. 덩어리 안의 줄바꿈은 <br>이다.
+    번호(<sup>)는 눈으로 카드를 찾는 표지라 낭독기는 읽지 않는다. 카드에 같은 값과 원문이 있다."""
+    start, end = span
+    parts, at = [], start
+    for mark in sorted(marks, key=lambda m: m.start):
+        if start <= mark.start and mark.end <= end:
+            numbers = ",".join(map(str, mark.numbers))
+            parts += [
+                escape(text[at : mark.start]),
+                f'<mark class="{mark.status}">{escape(text[mark.start : mark.end])}'
+                f'<sup aria-hidden="true">{numbers}</sup></mark>',
+            ]
+            at = mark.end
+    parts.append(escape(text[at:end]))
+    return "<p>" + "".join(parts).replace("\n", "<br>") + "</p>"
+
+
+def quote_figure(numbered: list[Finding], bundle: dict) -> str | None:
+    """판정 아래의 문구 인용(HTML). 카드의 문구 조각이 든 원문 줄을 문구(공지, 응모 폼, PUSH)마다
+    원문 순서로 모으고, 조각 안의 값에 교정 표시와 카드 번호(numbered의 순서, 1부터)를 단다.
+    표시 색은 카드의 판정이 정한다(style.css). 원문은 이스케이프한다.
+
+    조각이 원문에 그대로 없으면(LLM이 두 줄을 " / "로 이은 조각) 원문 줄 뒤에 조각만 따로 둔다.
+    문구 조각이 있는 카드가 없으면 None이다.
+    """
+    lang = original_lang(bundle)
+    figures = []
+    for doc in WORDING_DOCS:
+        if doc not in bundle["wording"]:
+            continue
+        text = bundle["wording"][doc][lang]
+        found: list[Mark] = []
+        loose: dict[str, list[Mark]] = {}
+        for number, finding in enumerate(numbered, 1):
+            excerpts: dict[str, list[Side]] = {}
+            for side in finding.sides:
+                if side.quote and side.ref.partition("[")[0] == doc:
+                    excerpts.setdefault(side.quote, []).append(side)
+            for excerpt, sides in excerpts.items():
+                start, end = mark_span(excerpt, sides)
+                if (at := text.find(excerpt)) >= 0:
+                    add_mark(found, at + start, at + end, finding.status, number)
+                else:
+                    add_mark(loose.setdefault(excerpt, []), start, end, finding.status, number)
+        lines = [marked_line(text, span, found) for span in line_spans(text, found)]
+        lines += [marked_line(e, (0, len(e)), marks) for e, marks in loose.items()]
+        if lines:
+            figures.append(
+                f"<figure><figcaption>{DOC_LABEL[doc]} 문구</figcaption>"
+                f"<blockquote>{''.join(lines)}</blockquote></figure>"
+            )
+    return "".join(figures) or None
 
 
 def item_line(item: dict) -> str:
