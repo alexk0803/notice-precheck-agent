@@ -369,9 +369,14 @@ def test_scene2_unverifiable_released_with_reason(recorded):
     at = check(open_sample("dev-sale-no-rate"))
     [verdict] = at.error
     assert verdict.value == "차단 · 치명적 0 · 경고 0 · 확인 불가 1"
-    # 확인 불가 카드에는 처리 버튼 셋이 없다
+    # 확인 불가 카드에는 처리 버튼 셋도 고칠 곳도 없다. 봇은 대조하지 못해 막았다고 말한다
     assert not [b for b in at.button if b.label == "오탐으로 기각한다"]
     assert "확인 불가는 아래 차단 해제에서 사유를 적고 풀어요." in captions(at)
+    assert not [t for t in at.text if t.value.startswith("고칠 곳은")]
+    assert (
+        "대조하지 못한 곳이 1군데라 막았어요. 확인한 뒤 사유를 적고 풀어 주세요."
+        in shown_values(at)
+    )
 
     press(at, "사유를 적고 해제")
     [refusal] = at.warning
@@ -384,6 +389,7 @@ def test_scene2_unverifiable_released_with_reason(recorded):
     assert not at.error and not at.warning
     [verdict] = at.info
     assert verdict.value == "차단 → 해제됨 · 치명적 0 · 경고 0 · 확인 불가 1"
+    assert "담당자가 사유를 적고 차단을 풀었어요." in shown_values(at)
     assert not [b for b in at.button if b.label == "사유를 적고 해제"]
     [row] = record(at)
     assert row["묶음"] == "dev-sale-no-rate"
@@ -404,6 +410,68 @@ def test_recheck_clears_release_but_keeps_record(recorded):
     [verdict] = at.error
     assert verdict.value.startswith("차단")
     assert len(record(at)) == 1
+
+
+@pytest.mark.parametrize(
+    ("bundle_id", "line"),
+    [
+        (
+            "dev-sale-popeye",
+            (
+                "고칠 곳은 공지 문구 “「わんわんポップアイ」が30%OFF！” 또는 설정 › 판매 1 › 할인율 "
+                "가운데 틀린 쪽이에요. 어느 쪽이 맞는지는 담당자가 골라 주세요."
+            ),
+        ),
+        (
+            "dev-ko-weekday",
+            (
+                "고칠 곳은 공지 문구 “12월 24일(금)”이에요. 그 안의 끝 요일과 끝 날짜 가운데 "
+                "어느 쪽이 맞는지는 담당자가 골라 주세요."
+            ),
+        ),
+    ],
+    ids=["two-places", "one-place"],
+)
+def test_card_names_where_to_fix_without_picking_a_side(recorded, bundle_id, line):
+    """고칠 곳은 두 쪽을 다 적고, 어느 쪽이 맞는지는 담당자에게 맡긴다(FR-15)."""
+    at = check(open_sample(bundle_id))
+    assert (
+        "이대로 내보내면 안 되는 곳이 1군데예요. 카드마다 고칠 곳을 적었어요."
+        in shown_values(at)
+    )
+    assert line in [t.value for t in at.text]
+
+
+def test_recheck_folds_earlier_rounds_and_keeps_one_verdict(recorded):
+    """다시 검수하면 지난 검수는 접히고, 판정 줄은 지금 것 하나만 대화 맨 위에 남는다."""
+    at = check(open_sample("dev-sale-popeye"))
+    assert not [e for e in at.expander if e.label.startswith("지난 검수")]
+    press(at, "설정을 고친다")
+    check(at)
+    [discount] = [n for n in at.number_input if "わんわんポップアイ" in n.label]
+    discount.set_value(30).run()
+    check(at)
+
+    assert not at.error
+    [verdict] = at.success
+    assert verdict.value == "차단 → 출고 가능"
+    assert "앞서 막았던 곳이 이제 모두 맞아요. 내보내도 돼요." in shown_values(at)
+    [fold] = [e for e in at.expander if e.label.startswith("지난 검수")]
+    assert fold.label == "지난 검수 2회 보기"
+    past_verdict = "**차단 · 치명적 1 · 경고 0 · 확인 불가 0**"
+    past_card = ":red-badge[치명적] 할인율 · 30% ≠ 10%"
+    assert [m.value for m in fold.markdown] == [past_verdict, past_card] * 2
+    assert [t.value for t in fold.text] == [
+        "「あなただけのセール」 묶음을 접수했어요.",
+        "할인율 · 공지 · わんわんポップアイ/あなただけのセール · 할인율 · 설정을 고친다",
+        "「あなただけのセール」 묶음을 다시 접수했어요.",
+    ]
+    assert "「あなただけのセール」 묶음을 다시 접수했어요." in [
+        t.value for t in at.text
+    ]
+
+    at.selectbox(key="sample").select("dev-sale-two-rates").run()
+    assert not [e for e in at.expander if e.label.startswith("지난 검수")]
 
 
 def test_comparison_tab_shows_unmeasured(recorded):

@@ -243,6 +243,104 @@ def state_line(state: str, previous: str | None) -> str:
     return label
 
 
+def received_line(event_name: str, again: bool) -> str:
+    """대화에서 담당자가 하는 말. "「겨울맞이 감사 세일」 묶음을 다시 접수했어요."."""
+    return f"「{event_name}」 묶음을 {'다시 ' if again else ''}접수했어요."
+
+
+def handled_lines(decisions: dict, release) -> list[str]:
+    """지난 검수에서 담당자가 한 처리. "할인율 · 공지 · 아이템/세일 · 할인율 · 설정을 고친다"."""
+    lines = [
+        f"{target_line(key)} · {CHOICE_LABEL[d.choice]}"
+        + (f" · 사유: {d.reason}" if d.reason else "")
+        for key, d in decisions.items()
+    ]
+    if release:
+        lines.append(f"차단 해제 · 사유: {release.reason}")
+    return lines
+
+
+def bot_line(state: str, previous: str | None, findings) -> str:
+    """검수 봇이 판정 줄 아래에서 하는 말. 막은 까닭(어긋남, 대조 못 함)과 살펴볼 곳(경고)을 센다."""
+    statuses = [f.status for f in findings]
+    critical, unknown, warnings = (
+        statuses.count(s) for s in ("critical", "unverifiable", "warning")
+    )
+    lines = []
+    if state == "unblocked":
+        lines.append("담당자가 사유를 적고 차단을 풀었어요.")
+    elif state == "blocked":
+        if critical:
+            lines.append(
+                f"이대로 내보내면 안 되는 곳이 {critical}군데예요. 카드마다 고칠 곳을 적었어요."
+            )
+        if unknown:
+            lines.append(
+                f"대조하지 못한 곳이 {unknown}군데라 막았어요. 확인한 뒤 사유를 적고 풀어 주세요."
+            )
+    elif previous == "blocked":
+        lines.append("앞서 막았던 곳이 이제 모두 맞아요. 내보내도 돼요.")
+    else:
+        lines.append("막을 곳이 없어요. 내보내도 돼요.")
+    if warnings:
+        lines.append(f"막지는 않지만 살펴볼 곳이 {warnings}군데 있어요.")
+    return " ".join(lines)
+
+
+def particle(word: str, with_final: str, without_final: str) -> str:
+    """마지막 한글 글자에 받침이 있으면 앞의 것을 고른다. 끝 요일과, 끝 날짜와."""
+    last = next((c for c in reversed(word) if "가" <= c <= "힣"), "")
+    return with_final if last and (ord(last) - ord("가")) % 28 else without_final
+
+
+def fix_place(side: Side) -> str:
+    """고칠 곳 하나. 문구는 원문 조각을, 설정과 아이템 정보는 그 안의 경로를 쓴다."""
+    doc = side.ref.partition("[")[0]
+    if doc in WORDING_DOCS and side.quote:
+        return f"{DOC_LABEL[doc]} 문구 “{side.quote.lstrip('-*•・ ').strip()}”"
+    return quote_text(side) or side_source(side.ref)
+
+
+def fix_line(finding: Finding) -> str:
+    """카드의 고칠 곳. 두 쪽 가운데 어느 쪽이 맞는지는 단정하지 않는다(FR-15).
+
+    두 쪽이 한 문구 조각에 있으면(날짜와 요일) 그 조각 하나와 그 안의 두 칸을 적는다.
+    """
+    places = list(dict.fromkeys(fix_place(side) for side in finding.sides))
+    if len(places) > 1:
+        return (
+            f"고칠 곳은 {' 또는 '.join(places)} 가운데 틀린 쪽이에요. "
+            "어느 쪽이 맞는지는 담당자가 골라 주세요."
+        )
+    first, second = (
+        FIELD_LABEL.get(field_of(s.ref), field_of(s.ref)) for s in finding.sides
+    )
+    return (
+        f"고칠 곳은 {places[0]}{particle(places[0], '이에요', '예요')}. "
+        f"그 안의 {first}{particle(first, '과', '와')} {second} 가운데 "
+        "어느 쪽이 맞는지는 담당자가 골라 주세요."
+    )
+
+
+def brief_line(finding: Finding) -> str:
+    """지난 검수에 남기는 한 줄. ":red-badge[치명적] 할인율 · 30% ≠ 10%"."""
+    badge = f":{STATUS_COLOR[finding.status]}-badge[{STATUS_LABEL[finding.status]}]"
+    label = CHECK_LABEL.get(finding.check, finding.check)
+    if finding.status == "unverifiable":
+        return f"{badge} {label} · 대조하지 못함"
+    left, right = finding.sides
+    return (
+        f"{badge} {label} · {value_text(left.ref, left.value)} ≠ "
+        f"{value_text(right.ref, right.value)}"
+    )
+
+
+def target_line(key) -> str:
+    """처리한 카드. 처리 기록의 대상 칸과 지난 검수에 쓴다. "할인율 · 공지 · 아이템/세일 · 할인율"."""
+    check, refs = key
+    return f"{CHECK_LABEL.get(check, check)} · {side_source(refs[0])}"
+
+
 def flow_line(state: str | None) -> str:
     """맨 위 흐름 띠. 지난 단계는 초록, 지금 단계는 파랑(사람을 기다리면 주황), 남은 단계는 회색이다."""
     now, _ = FLOW_NOW[state]
