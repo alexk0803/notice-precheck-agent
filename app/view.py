@@ -43,7 +43,7 @@ FLOW_NOW = {
     None: (0, "샘플을 고르고 검수를 눌러 주세요."),
     "blocked": (
         2,
-        "담당자를 기다려요. 카드마다 처리를 고르거나, 사유를 적고 차단을 풀어 주세요.",
+        "담당자를 기다려요. 번호마다 처리를 고르거나, 사유를 적고 차단을 풀어 주세요.",
     ),
     "releasable": (3, "출고 가능해요."),
     "unblocked": (3, "담당자가 차단을 풀었어요. 처리 기록에 남았어요."),
@@ -324,7 +324,7 @@ def bot_line(state: str, previous: str | None, findings) -> str:
     elif state == "blocked":
         if critical:
             lines.append(
-                f"이대로 내보내면 안 되는 곳이 {critical}군데예요. 카드마다 고칠 곳을 적었어요."
+                f"이대로 내보내면 안 되는 곳이 {critical}군데예요. 번호마다 고칠 곳을 적었어요."
             )
         if unknown:
             lines.append(

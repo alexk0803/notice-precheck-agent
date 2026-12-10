@@ -530,8 +530,9 @@ with check_tab:
             show_release()
         else:
             st.caption("샘플을 고르고 검수를 누르면 여기에 리포트가 나와요.")
-            # 빈 칸 대신 이 봇이 무엇을 무엇과 맞춰 보는지 적는다. 가짜 결과는 보이지 않는다
-            with st.container(border=True, key="scope"):
+            # 빈 칸 대신 이 봇이 무엇을 무엇과 맞춰 보는지 적는다. 가짜 결과는 보이지 않는다.
+            # 상자 없이 줄로 나누는 모양은 style.css가 칸 키(scope)로 잡는다
+            with st.container(key="scope"):
                 st.markdown("\n".join(scope_lines()))
                 st.markdown(SCOPE_NOTE)
         show_log()
@@ -554,3 +555,10 @@ with comparison_tab:
     st.caption(
         "수치는 12/12 마지막 평가 1회와 사람 비교에서 채워요. 그 전에는 미측정으로 둬요."
     )
+
+# 화면 글이 한국어라 문서 언어를 ko로 둔다. Streamlit이 내는 index.html은 lang="en"이라 낭독기가
+# 말소리 언어를 영어로 고른다(WCAG 3.1.1). 스크립트는 이 줄 하나이고 받은 글을 넣지 않는다(#121)
+st.html(
+    "<script>document.documentElement.lang = 'ko'</script>",
+    unsafe_allow_javascript=True,
+)

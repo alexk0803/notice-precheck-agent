@@ -579,7 +579,7 @@ def test_card_names_where_to_fix_without_picking_a_side(recorded, bundle_id, lin
     """고칠 곳은 두 쪽을 다 적고, 어느 쪽이 맞는지는 담당자에게 맡긴다(FR-15)."""
     at = check(open_sample(bundle_id))
     assert (
-        "이대로 내보내면 안 되는 곳이 1군데예요. 카드마다 고칠 곳을 적었어요."
+        "이대로 내보내면 안 되는 곳이 1군데예요. 번호마다 고칠 곳을 적었어요."
         in shown_values(at)
     )
     assert line in [t.value for t in at.text]

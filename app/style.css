@@ -1,7 +1,7 @@
 /* 화면 모양 중 테마(.streamlit/config.toml)로 못 하는 것만 둔다. 고치는 곳은 이 파일 하나다.
    선택자는 Streamlit의 data-testid와, 앱이 키를 준 칸(st-key-top, st-key-flow, st-key-queue-head, st-key-queue,
-   st-key-thread-*, st-key-received*, st-key-bot*, st-key-person-*, st-key-verdict, st-key-quote, st-key-findings,
-   st-key-card-*)와, Streamlit이 마크다운 배지에 붙이는 stMarkdownBadge만 쓴다.
+   st-key-thread-*, st-key-received*, st-key-bot*, st-key-person-*, st-key-scope, st-key-verdict, st-key-quote,
+   st-key-findings, st-key-card-*)와, Streamlit이 마크다운 배지에 붙이는 stMarkdownBadge만 쓴다.
    교정지 스타일(#121): 상자와 그림자 대신 굵은 먹줄과 가는 회색 줄로 칸을 나눈다. */
 
 /* 한국어는 낱말 중간에서 줄을 바꾸지 않는다. 숫자는 자리를 맞춘다.
@@ -55,12 +55,13 @@
    고른 줄은 옅은 바탕과 굵은 이름. 이름 아래에 묶음 id(고정폭), 그 아래에 언어와 기준 답안 */
 /* 목록 높이는 화면에 맞춰서 바로 아래 검수 버튼이 첫 화면 안에 들게 한다.
    높이는 목록을 감싼 칸의 flex(0 0 420px)가 정해서 그 칸에 건다. 안쪽 목록의 420px가 그보다 줄지 못하게 막아서
-   최소 높이를 푼다. 폰 폭에서는 목록 아래 리포트가 가깝게 낮춘다 */
+   최소 높이를 푼다. 폰 폭에서는 목록 아래로 리포트가 이어지므로, 검수를 누른 화면에 판정 줄까지 들게
+   목록을 두 줄 높이(11rem)로 낮춘다. 나머지 샘플은 목록 안에서 밀어 본다 */
 [data-testid="stLayoutWrapper"]:has(> .st-key-queue) {
   flex: 0 0 max(15rem, calc(100dvh - 21.625rem)) !important; min-height: 0 !important;
 }
 @media (max-width: 640px) {
-  [data-testid="stLayoutWrapper"]:has(> .st-key-queue) { flex-basis: 16rem !important; }
+  [data-testid="stLayoutWrapper"]:has(> .st-key-queue) { flex-basis: 11rem !important; }
 }
 .st-key-queue [role="radiogroup"] { gap: 0; align-items: stretch; }
 .st-key-queue [role="radiogroup"] > div {
@@ -107,6 +108,14 @@
 :is([class*="st-key-received"], [class*="st-key-bot"]) [data-testid="stCaptionContainer"] code {
   padding: 0; background: none; color: #1f2328; font-size: 0.75rem;
 }
+
+/* 검수 전 검사 범위(교정지의 색인): 상자 대신 위에 굵은 먹줄, 검사마다 아래에 가는 줄. 점 표시는 줄이 대신한다 */
+.st-key-scope { gap: 0.75rem; border-top: 2px solid #1f2328; }
+/* Streamlit은 마크다운 칸 아래를 -1rem 당겨서, 그대로 두면 아래 안내 글이 마지막 줄에 붙는다 */
+.st-key-scope [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
+.st-key-scope ul { margin: 0; padding: 0; list-style: none; }
+.st-key-scope li { margin: 0; padding: 0.5rem 0; border-bottom: 1px solid #d1d9e0; }
+.st-key-scope > :last-child p { color: #424a53; }
 
 /* 보조 글(캡션)은 Streamlit이 투명도 0.6으로 흐리게 해서 흰 바탕에서 2.6:1이다. 투명도를 빼고 색으로 4.5:1 넘게 맞춘다 */
 [data-testid="stCaptionContainer"] { opacity: 1; }
@@ -198,6 +207,11 @@
 
 @media (max-width: 640px) {
   .st-key-flow { padding: 0.375rem 0.5rem; }
+  /* 흐름 띠는 폰에서도 맨 위에 붙어 화면을 늘 가리므로 글을 한 단계 줄인다 */
+  .st-key-flow p { font-size: 0.8125rem; }
+  .st-key-flow .stMarkdownBadge { font-size: 0.75rem !important; }
+  /* 두 단이 위아래로 쌓이면 두 단 사이 간격(4rem)이 검수 버튼과 대화 머리 사이 빈칸이 되어 줄인다 */
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-queue-head) { row-gap: 1.5rem; }
   .st-key-verdict [data-testid="stAlertContainer"] p { font-size: 1.375rem; }
   .st-key-quote figure { flex-direction: column; gap: 0.125rem; }
   .st-key-quote figcaption { width: auto; padding-top: 0; }
