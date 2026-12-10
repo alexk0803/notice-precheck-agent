@@ -1,8 +1,18 @@
-"""장면 파일(tools/scenes/)을 캡처 도구가 읽을 수 있는지 본다. 화면을 띄우지 않는다."""
+"""장면 파일(tools/scenes/)을 캡처 도구가 읽을 수 있는지, 장면이 화면의 오류 상자를
+실패로 잡는지 본다. 화면을 띄우지 않는다."""
+
+import asyncio
 
 import pytest
 
-from tools.shoot_flow import SCENE_DIR, load_scene, recorded_scenes
+from tools.shoot_flow import (
+    ERROR_BOX,
+    SCENE_DIR,
+    ErrorBox,
+    load_scene,
+    recorded_scenes,
+    run_scene,
+)
 
 SCENES = sorted(p.stem for p in SCENE_DIR.glob("*.json"))
 
@@ -28,3 +38,39 @@ def test_unknown_step_is_refused(tmp_path):
     )
     with pytest.raises(ValueError, match="expcet"):
         load_scene(str(path))
+
+
+class FakePage:
+    """Chrome 대신 쓴다. 오류 상자를 물으면 error를, 다른 물음에는 빈 글자를 돌려준다."""
+
+    def __init__(self, error=None):
+        self.error = error
+
+    async def send(self, method, **params):
+        return {"data": ""}
+
+    async def wait_for(self, expression, what):
+        pass
+
+    async def js(self, expression):
+        return self.error if expression == ERROR_BOX else ""
+
+
+def run_one_expect(page, tmp_path):
+    path = tmp_path / "scene.json"
+    path.write_text(
+        '{"about": "x", "mode": "recorded", "steps": [["expect", "차단"]]}',
+        encoding="utf-8",
+    )
+    asyncio.run(run_scene(page, "http://app", str(path), tmp_path))
+
+
+def test_error_box_fails_the_scene_even_when_expected_text_is_there(tmp_path):
+    page = FakePage("streamlit.errors.StreamlitDuplicateElementKey: key='1:reason'\n…")
+    with pytest.raises(ErrorBox, match="expect 뒤 .*StreamlitDuplicateElementKey"):
+        run_one_expect(page, tmp_path)
+    assert (tmp_path / "scene-error.png").exists()
+
+
+def test_scene_without_error_box_passes(tmp_path):
+    run_one_expect(FakePage(), tmp_path)
