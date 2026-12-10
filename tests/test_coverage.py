@@ -74,12 +74,17 @@ def test_every_finding_is_within_its_check_coverage():
             id="기간 쌍",
         ),
         pytest.param(
+            ("notice[投稿ミッション].tag", "event_settings[投稿ミッション].tag"),
+            {"tag"},
+            id="태그 쌍",
+        ),
+        pytest.param(
             ("notice[応募期間].start_date", "event_settings[応募期間].end_date"),
             set(),
             id="시작 날짜와 설정의 끝 날짜",
         ),
         pytest.param(
-            ("notice[投稿ミッション].tag", "event_settings[投稿ミッション].tag"),
+            ("notice[VIP特典].privilege", "previous_notice[VIP特典].privilege"),
             set(),
             id="아직 검사가 없는 항목",
         ),

@@ -1,0 +1,20 @@
+{
+  "about": "일본어 투고 캠페인. 공지의 해시태그(#ことりの森3周年記念)가 미션 태그(#ことりの森3周年)와 달라 태그 카드로 차단된다(LLM을 쓰지 않는 검사) → 설정을 고친다 → 접수의 태그 칸을 고쳐 다시 검수 → 출고 가능",
+  "mode": "recorded",
+  "steps": [
+    ["expect", "저장된 응답"],
+    ["pick", "dev-mock-r11-tag"],
+    ["expect", "mission-post-3rd 태그"],
+    ["check"],
+    ["expect", "차단 · 치명적 1 · 경고 0 · 확인 불가 0"],
+    ["expect", "문구는 #ことりの森3周年記念, 설정은 #ことりの森3周年"],
+    ["expect", "공지 · 投稿ミッション · 태그"],
+    ["expect", "설정 › 미션 1 › 태그"],
+    ["shoot", "1-blocked"],
+    ["click_text", "설정을 고친다"],
+    ["fill", "mission-post-3rd 태그", "#ことりの森3周年記念"],
+    ["check"],
+    ["expect", "차단 → 출고 가능"],
+    ["shoot", "2-releasable"]
+  ]
+}
