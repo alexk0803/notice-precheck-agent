@@ -14,7 +14,7 @@ from pathlib import Path
 
 from agent import Finding, LlmClient, LlmUsage, Report, Side, check_bundle, load_bundle
 from agent.check import InvalidBundle
-from agent.llm import RecordingNotFound
+from agent.llm import RecordingNotFound, make_llm
 from agent.report import verdict_of
 from eval.score import Folder, not_scored, report_markdown, score_bundle
 
@@ -28,7 +28,13 @@ class Replay(LlmClient):
     """기록 응답 재생 중 누락된 응답을 기록한다."""
 
     def __init__(self, responses_dir: Path):
-        super().__init__("recorded", responses_dir)
+        selected = make_llm(responses_dir)
+        super().__init__(
+            mode="recorded",
+            responses_dir=selected.responses_dir,
+            provider=selected.provider,
+            model=selected.model,
+        )
         self.not_found: list[str] = []
 
     def extract(self, instruction: str, text: str) -> dict:
@@ -145,7 +151,7 @@ def render_result(
             "",
             f"- 커밋: `{commit_id}`",
             f"- 자료: `goldset/{folder}/` ({total}묶음)",
-            f"- 실행: {model}",
+            f"- {'실행' if fake else '재생 모델'}: {model}",
             "- 실제 API 호출: 없음",
             "",
             "## 성공 기준",
