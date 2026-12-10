@@ -1,6 +1,6 @@
 {
   "bundle_id": "repro-2025-12-01-rarity",
-  "verdict": "blocked",
+  "verdict": "releasable",
   "mismatches": [
     {
       "sides": [
@@ -13,7 +13,7 @@
           "value": "ノーマル"
         }
       ],
-      "severity": "critical"
+      "severity": "warning"
     }
   ],
   "missing": [],

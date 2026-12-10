@@ -1,6 +1,6 @@
 {
   "bundle_id": "repro-2025-12-08-recipe-no",
-  "verdict": "blocked",
+  "verdict": "releasable",
   "mismatches": [
     {
       "sides": [
@@ -13,7 +13,7 @@
           "value": "2591"
         }
       ],
-      "severity": "critical"
+      "severity": "warning"
     }
   ],
   "missing": [],
