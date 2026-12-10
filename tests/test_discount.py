@@ -343,7 +343,10 @@ def test_korean_notice_without_marker_or_sales_makes_no_llm_call():
 
 
 def test_japanese_instruction_matches_the_saved_responses():
-    """저장된 응답은 지시문으로 찾는다. 일본어 지시문이 한 글자라도 바뀌면 저장된 응답을 모두 다시 기록해야 한다."""
+    """저장된 응답은 지시문으로 찾는다. 일본어 지시문이 한 글자라도 바뀌면 저장된 응답을 모두 다시 기록해야 한다.
+
+    쓰지 않는 응답이 남았는지는 tests/test_dev_replay.py가 검사 종류와 상관없이 본다.
+    """
     saved = {
         json.loads(p.read_text(encoding="utf-8"))["instruction_sha256"]
         for p in (DEV / "responses").glob("*.json")
@@ -353,7 +356,6 @@ def test_japanese_instruction_matches_the_saved_responses():
         for lang, text in INSTRUCTIONS.items()
     }
     assert current["ja"] in saved
-    assert saved <= set(current.values())
 
 
 BREAD = "ほかほかパン"

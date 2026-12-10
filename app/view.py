@@ -83,6 +83,10 @@ CHECK_LABEL = {
     "weekday": "요일",
     "price": "정가",
     "replica": "레플리카",
+    "period": "기간",
+    "recipe_no": "레시피 번호",
+    "rarity": "레어도",
+    "unlock_condition": "해금 조건",
 }
 METHOD_LABEL = {"code": "코드로 판정", "llm": "LLM이 뽑고 코드가 대조"}
 # 검수 전 빈 검수 봇 칸에 적는 검사 범위. 검사마다 무엇과 무엇을 맞춰 보는지와 그 판정 방법(agent/의 각 검사)이다.
@@ -93,9 +97,18 @@ CHECK_SCOPE = {
     "weekday": ("문구에 적힌 요일 ↔ 그 날짜의 실제 요일", "code"),
     "price": ("설정 판매가 ↔ 아이템 정보 정가", "code"),
     "replica": ("설정의 레플리카 허용 ↔ 아이템 정보", "code"),
+    "period": ("문구에 적힌 개최·응모 기간 ↔ 설정 기간", "code"),
+    "recipe_no": ("문구에 적힌 레시피 번호 ↔ 아이템 정보", "code"),
+    "rarity": ("문구에 적힌 레어도 ↔ 아이템 정보", "code"),
+    "unlock_condition": ("공지 ↔ 설정", "llm"),
 }
+# 검사 범위 아래의 심각도 안내. 어긋나면 치명적, 대조하지 못하면 확인 불가로 막는다(agent/report.py의 verdict_of).
+# 경고만 내는 검사(agent/report.py의 SEVERITY가 warning인 항목을 대조하는 검사)는 이름을 적는다.
+# 심각도가 바뀌면 여기도 고친다. 어긋나면 tests/test_app.py가 잡는다
 SCOPE_NOTE = (
-    "어긋나거나 대조할 정보가 없으면 출고를 막아요. 어느 쪽을 고칠지는 담당자가 골라요."
+    "어긋나거나 대조하지 못한 곳이 있으면 출고를 막아요. "
+    "레시피 번호와 레어도는 어긋나도 막지 않고 경고로 알려요. "
+    "어느 쪽을 고칠지는 담당자가 골라요."
 )
 LANG_LABEL = {"ja": "일본어", "ko": "한국어"}
 # ref의 마지막 칸. 목록은 goldset/bundle.schema.json의 $defs/field와 같다
@@ -121,12 +134,15 @@ FIELD_LABEL = {
     "audience_count": "발송 인원",
 }
 # 접수에서 고치는 설정 칸. 검사가 대조하는 설정 항목(ref의 항목)마다 하나이고,
-# 값은 (설정의 표, 그 줄의 칸, 칸 이름표의 끝)이다. 검사가 새 설정 항목을 대조하면 여기에 더한다.
-# 빠지면 tests/test_app.py가 잡는다
+# 값은 (설정의 표, 그 줄의 칸, 칸 이름표의 끝)이다. 기간은 줄이 하나인 표로 본다.
+# 검사가 새 설정 항목을 대조하면 여기에 더한다. 빠지면 tests/test_app.py가 잡는다
 SETTING_FIELDS = {
     "discount_pct": ("sales", "discount_pct", "할인율(%)"),
     "price": ("prices", "price", "판매가"),
     "replica_eligible": ("items", "replica_allowed", "레플리카 허용"),
+    "start_date": ("period", "start", "시작 날짜"),
+    "end_date": ("period", "end", "끝 날짜"),
+    "unlock_condition": ("unlock_conditions", "condition", "해금 조건"),
 }
 # 설정과 아이템 정보 안의 경로(event_settings.sales[0].discount_pct, item_info[0].list_price)에 나오는 칸 이름
 PATH_LABEL = {
@@ -138,6 +154,7 @@ PATH_LABEL = {
     "sales": "판매",
     "prices": "가격",
     "unlock_conditions": "해금 조건",
+    "condition": "조건",
     "schedule": "일정",
     "missions": "미션",
     "items": "아이템",
@@ -196,10 +213,21 @@ def sample_label(bundle: dict, expected: dict | None = None) -> str:
     return f"{label} · {expected_line(expected)}" if expected else label
 
 
+def setting_rows(settings: dict, table: str) -> list[dict]:
+    """설정 표의 줄. 기간처럼 표가 아니라 칸 묶음 하나면 그것이 한 줄이다."""
+    rows = settings.get(table, [])
+    return [rows] if isinstance(rows, dict) else rows
+
+
 def setting_row_name(bundle: dict, row: dict) -> str:
-    """설정 줄의 이름. 판매는 "아이템 / 세일", 아이템 줄은 아이템 정보의 이름이고 없으면 item_id다."""
-    if "item_id" not in row:
+    """설정 줄의 이름. 판매는 "아이템 / 세일", 해금 조건은 그 대상, 아이템 줄은 아이템 정보의 이름이고
+    없으면 item_id, 기간은 "기간"이다."""
+    if "sale_type" in row:
         return f"{row['target']} / {row['sale_type']}"
+    if "target" in row:
+        return row["target"]
+    if "item_id" not in row:
+        return "기간"
     names = {item["item_id"]: item["name"] for item in bundle.get("item_info", [])}
     return names.get(row["item_id"], row["item_id"])
 
@@ -217,7 +245,7 @@ def edited_bundle(
         edited["wording"][doc][lang] = text
     for field, values in settings.items():
         table, column, _ = SETTING_FIELDS[field]
-        for row, value in zip(edited["event_settings"].get(table, []), values):
+        for row, value in zip(setting_rows(edited["event_settings"], table), values):
             row[column] = value
     return edited
 

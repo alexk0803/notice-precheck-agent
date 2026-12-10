@@ -2,18 +2,21 @@
 
 import json
 import re
+from datetime import date
 from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from agent import check_bundle
-from agent.check import COVERAGE
+from agent.check import COVERAGE, check_bundle, load_bundle
+from agent.llm import LlmClient
+from agent.report import SEVERITY
 from app.limits import demo_llm
 from app.view import (
     CHECK_LABEL,
     CHECK_SCOPE,
     FIELD_LABEL,
+    PATH_LABEL,
     SCOPE_NOTE,
     SETTING_FIELDS,
     expected_line,
@@ -21,6 +24,7 @@ from app.view import (
     load_samples,
     scope_lines,
 )
+from tools.verify import bundle_paths
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "app" / "streamlit_app.py"
@@ -67,22 +71,35 @@ def test_bot_column_shows_check_scope_until_first_check(recorded):
     assert SCOPE_NOTE not in badges(at)
 
 
-def test_check_scope_names_every_check_with_the_method_its_cards_show(recorded):
-    """검사 범위가 실제 검사와 같다. 검사를 더하거나 판정 방법이 바뀌면 여기서 잡는다.
+def test_check_scope_matches_each_check_method_and_severity(recorded):
+    """검사 범위가 실제 검사와 같다. 검사를 더하거나 판정 방법이나 심각도가 바뀌면 여기서 잡는다.
 
-    SCOPE_NOTE는 어긋나면 출고를 막는다고 말하므로, 막지 않는 어긋남(경고)을 내는 검사가 생겨도 잡는다.
+    SCOPE_NOTE는 어긋나면 막는다고 말하고, 경고만 내는 검사는 이름으로 적는다. 경고만 내는 검사는
+    검사가 대조하는 항목(COVERAGE)의 심각도(SEVERITY)로 정한다. 개발용 묶음의 경고도 그 검사에서만 난다.
     """
     assert set(CHECK_SCOPE) == set(COVERAGE) == set(CHECK_LABEL)
-    methods, statuses = {}, set()
+    severities = {
+        check: {SEVERITY[field] for shape in shapes for _, field in shape}
+        for check, shapes in COVERAGE.items()
+    }
+    # 한 검사가 치명적과 경고를 섞어 내면 "어긋나도 막지 않는다"를 검사 이름으로 말할 수 없다
+    assert all(len(levels) == 1 for levels in severities.values())
+    warning_only = {
+        check for check, levels in severities.items() if levels == {"warning"}
+    }
+    named = {check for check, label in CHECK_LABEL.items() if label in SCOPE_NOTE}
+    assert named == warning_only
+
+    methods, warned = {}, set()
     samples = load_samples(ROOT / "goldset" / "dev")
     for bundle in samples.values():
         report = check_bundle(bundle, demo_llm(ROOT / "goldset" / "dev" / "responses"))
         for finding in report.findings:
             methods.setdefault(finding.check, set()).add(finding.method)
-            statuses.add(finding.status)
+            if finding.status == "warning":
+                warned.add(finding.check)
     assert methods == {name: {method} for name, (_, method) in CHECK_SCOPE.items()}
-    assert "critical" in statuses
-    assert "warning" not in statuses
+    assert warned <= warning_only
 
 
 def test_popeye_blocked_then_settings_fixed_is_releasable(recorded):
@@ -278,12 +295,47 @@ def test_replica_setting_fixed_in_intake_is_releasable(recorded):
     assert verdict.value == "차단 → 출고 가능"
 
 
+def test_entry_form_period_fixed_in_settings_is_releasable(recorded):
+    at = check(open_sample("dev-mock-r09-form-period"))
+    [verdict] = at.error
+    assert verdict.value == "차단 · 치명적 2 · 경고 0 · 확인 불가 0"
+    assert "[치명적] **기간**" in badges(at)
+    assert {"2027-07-02 (금)", "2027-07-12 (월)"} <= shown_values(at)
+    assert "응모 폼 · 応募期間 · 시작 날짜" in captions(at)
+    assert "설정 › 기간 › 시작" in [t.value for t in at.text]
+
+    # 설정의 기간을 응모 폼에 맞춰 앞당기면 공지의 기간도 그 안이라 출고 가능이다
+    [start] = [d for d in at.date_input if d.label == "기간 시작 날짜"]
+    assert start.value == date(2027, 7, 12)
+    start.set_value(date(2027, 7, 2)).run()
+    check(at)
+    [verdict] = at.success
+    assert verdict.value == "차단 → 출고 가능"
+
+
 def test_item_info_shown_read_only_in_intake(recorded):
     at = open_sample("dev-mock-r07-replica")
     [info] = [e for e in at.expander if e.label == "아이템 정보 1개"]
     assert [t.value for t in info.text] == ["しずくの和傘 (item-30988) · 레플리카 불가"]
     # 읽기 전용이라 칸 안에 입력 위젯이 없다
     assert not info.text_input and not info.number_input and not info.checkbox
+
+
+def test_every_source_path_reads_in_korean():
+    """검사가 적는 설정·아이템 정보 안의 경로는 칸마다 한국어 이름표가 있다.
+
+    없으면 카드의 원본 위치에 영어 칸 이름(condition)이 그대로 보인다.
+    """
+    names = set()
+    for _, path in bundle_paths():
+        llm = LlmClient("recorded", path.parent / "responses")
+        for finding in check_bundle(load_bundle(path), llm).findings:
+            for side in finding.sides:
+                if side.quote and side.ref.startswith(
+                    ("event_settings[", "item_info[")
+                ):
+                    names |= {part.partition("[")[0] for part in side.quote.split(".")}
+    assert names - set(PATH_LABEL) - set(FIELD_LABEL) == set()
 
 
 def test_every_checked_setting_has_an_intake_control():
