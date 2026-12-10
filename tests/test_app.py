@@ -268,6 +268,18 @@ def test_japanese_sample_shows_translation_and_language(recorded):
     assert any(c.startswith("번역: 「당신만을 위한 세일」") for c in captions(at))
 
 
+def test_edited_notice_hides_stale_translation(recorded):
+    at = open_sample("dev-sale-popeye")
+    [notice] = [t for t in at.text_area if t.label == "공지"]
+    original = notice.value
+    notice.set_value(original.replace("30%OFF", "10%OFF")).run()
+    assert not [c for c in captions(at) if c.startswith("번역:")]
+
+    [notice] = [t for t in at.text_area if t.label == "공지"]
+    notice.set_value(original).run()
+    assert any(c.startswith("번역: 「당신만을 위한 세일」") for c in captions(at))
+
+
 def test_first_screen_opens_on_korean_winter_sale(recorded):
     at = AppTest.from_file(str(APP), default_timeout=30).run()
     assert not at.exception
