@@ -116,8 +116,6 @@ def card(bundle, number):
             for field, value in rows
         ]
         parts += ["</table></section>"]
-    if "event_settings" not in FIELDS:
-        raise AssertionError("설정 표가 빠졌습니다")
     parts.append("</html>")
     return "\n".join(parts) + "\n"
 

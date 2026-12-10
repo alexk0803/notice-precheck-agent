@@ -19,6 +19,7 @@ from jsonschema.exceptions import best_match
 
 from agent import check_bundle, load_bundle, make_llm
 from agent.__main__ import load_dotenv
+from agent.llm import LlmError, claude_command
 from eval.score import report_markdown, score_bundle
 
 REPO = Path(__file__).resolve().parent.parent
@@ -28,6 +29,8 @@ RESULTS = REPO / "eval" / "results"
 SCHEMA = json.loads((GOLDSET / "bundle.schema.json").read_text(encoding="utf-8"))
 EXPECTED = Draft202012Validator({"$ref": "#/$defs/expected", "$defs": SCHEMA["$defs"]})
 RUN_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+PREFLIGHT_INSTRUCTION = 'Return only the JSON object {"status":"ok"}.'
+PREFLIGHT_TEXT = "This is a short connectivity check."
 
 
 def git(*args):
@@ -53,17 +56,29 @@ def collect():
         )
         if len(paths) != 13:
             raise ValueError(f"{folder} 묶음 수는 13이어야 합니다 (현재 {len(paths)})")
-        for path in paths:
+        for folder_count, path in enumerate(paths):
             answer_path = path.with_name(path.stem + ".expected.json")
-            bundle = load_bundle(path)
-            answer = json.loads(answer_path.read_text(encoding="utf-8"))
-            error = best_match(EXPECTED.iter_errors(answer))
-            if error is not None:
-                raise ValueError(f"{folder} 기준 답안 형식 오류: {error.message}")
-            if bundle["bundle_id"] != path.stem or answer["bundle_id"] != path.stem:
-                raise ValueError(f"{folder} 파일과 bundle_id가 다릅니다")
-            if folder == "holdout" and answer["mismatches"]:
-                raise ValueError("가린 묶음은 정상 또는 확인 불가여야 합니다")
+            try:
+                bundle = load_bundle(path)
+                answer = json.loads(answer_path.read_text(encoding="utf-8"))
+                error = best_match(EXPECTED.iter_errors(answer))
+                if error is not None:
+                    raise ValueError(error.message)
+                if bundle["bundle_id"] != path.stem or answer["bundle_id"] != path.stem:
+                    raise ValueError("bundle_id mismatch")
+                if folder == "holdout" and answer["mismatches"]:
+                    raise ValueError("holdout must be normal or unverifiable")
+            except Exception as error:
+                if folder != "holdout":
+                    raise
+                PRIVATE.mkdir(parents=True, exist_ok=True)
+                with (PRIVATE / "holdout-preflight-errors.log").open(
+                    "a", encoding="utf-8"
+                ) as stream:
+                    stream.write(f"{path.name}: {type(error).__name__}: {error}\n")
+                raise ValueError(
+                    f"holdout {folder_count + 1}번째 묶음 형식 오류, A가 확인"
+                ) from None
             collected.append((folder, path, answer_path, bundle, answer))
     hidden = [answer for folder, _, _, _, answer in collected if folder == "holdout"]
     normal = sum(not answer["missing"] for answer in hidden)
@@ -134,13 +149,22 @@ def run_live(collected, run_id):
         raise ValueError(
             "이미 시작했거나 저장한 실행입니다. 같은 실행을 다시 돌리지 않습니다"
         )
+    try:
+        claude_command()
+        preflight_llm = make_llm(PRIVATE / "preflight", record=False)
+        probe = preflight_llm.extract(PREFLIGHT_INSTRUCTION, PREFLIGHT_TEXT)
+        if probe.get("status") != "ok":
+            raise ValueError("짧은 연결 확인 응답이 예상 형식이 아닙니다")
+    except (LlmError, OSError, ValueError) as error:
+        raise ValueError(f"Claude 사전 확인 실패: {error}") from None
+    model = preflight_llm.model
     run_root.mkdir(parents=True, exist_ok=False)
     (run_root / "manifest.json").write_text(
         json.dumps(
             {
                 "run_id": run_id,
                 "commit": commit,
-                "model": "claude-sonnet-5-5",
+                "model": model,
                 "inputs": source_hashes(collected),
             },
             ensure_ascii=False,
@@ -161,16 +185,35 @@ def run_live(collected, run_id):
             encoding="utf-8",
         )
         scores.append(score_bundle(folder, answer, report))
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    public_path.write_text(summary(scores, commit, model, run_id), encoding="utf-8")
     (run_root / "scores.json").write_text(
-        json.dumps([asdict(score) for score in scores], ensure_ascii=False, indent=2)
+        json.dumps(
+            [asdict(score) for score in scores],
+            ensure_ascii=False,
+            indent=2,
+            default=sorted,
+        )
         + "\n",
         encoding="utf-8",
     )
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    public_path.write_text(
-        summary(scores, commit, "claude-sonnet-5-5", run_id), encoding="utf-8"
-    )
     print(f"합계 결과 저장: {public_path}")
+    print(
+        f"재현 사고를 기준대로 잡은 수: "
+        f"{sum(s.as_expected for s in scores if s.kind == 'repro')}/13"
+    )
+    print(
+        f"정상 묶음을 잘못 막은 수: "
+        f"{sum(not s.as_expected for s in scores if s.kind == 'normal')}/10"
+    )
+    print(
+        f"확인 불가 묶음을 출고한 수: "
+        f"{sum(not s.as_expected for s in scores if s.kind == 'unverifiable')}/3"
+    )
+    print(
+        f"1분 이내 검수: "
+        f"{sum(s.elapsed_seconds is not None and s.elapsed_seconds <= 60 for s in scores)}/26"
+    )
     print("가린 묶음별 결과는 Git 제외 폴더에만 저장했습니다")
 
 
