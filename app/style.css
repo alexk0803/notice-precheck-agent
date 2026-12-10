@@ -91,8 +91,10 @@
 .stApp [data-testid="stExpander"] details { border-left: 0; border-right: 0; border-top: 0; }
 .stApp [data-testid="stExpander"] summary { padding-left: 0; padding-right: 0; font-weight: 600; }
 
-/* 접수 줄: 가운데 시각과 접수한 말, 양옆으로 가는 줄. 글이 길면 말이 두 줄로 접히고 줄은 남는다 */
-[class*="st-key-received"] { gap: 0.75rem; }
+/* 접수 줄: 가운데 시각과 접수한 말, 양옆으로 가는 줄. 글이 길면 말이 두 줄로 접히고 줄은 남는다.
+   Streamlit은 접지 않는 가로 칸(wrap=False)을 스크롤 칸으로 두는데, 시각 글의 아래 여백만큼 넘쳐서 Chrome이 이 줄을
+   Tab 정지점으로 만들었다. 이 줄은 스크롤할 일이 없어서 넘침을 그대로 보인다 */
+[class*="st-key-received"] { gap: 0.75rem; overflow: visible; }
 [class*="st-key-received"]::before, [class*="st-key-received"]::after {
   content: ""; flex: 1 1 1rem; min-width: 1rem; height: 1px; background: #d1d9e0;
 }
