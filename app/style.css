@@ -1,9 +1,124 @@
 /* 화면 모양 중 테마(.streamlit/config.toml)로 못 하는 것만 둔다. 고치는 곳은 이 파일 하나다.
-   선택자는 Streamlit의 data-testid와, 앱이 키를 준 칸(st-key-flow, st-key-verdict, st-key-card-*)만 쓴다. */
+   선택자는 Streamlit의 data-testid와, 앱이 키를 준 칸(st-key-top, st-key-flow, st-key-queue-head, st-key-queue,
+   st-key-thread-*, st-key-received*, st-key-bot*, st-key-person-*, st-key-scope, st-key-verdict, st-key-quote,
+   st-key-findings, st-key-card-*)와, Streamlit이 마크다운 배지에 붙이는 stMarkdownBadge만 쓴다.
+   교정지 스타일(#121): 상자와 그림자 대신 굵은 먹줄과 가는 회색 줄로 칸을 나눈다. */
 
-/* 한국어는 낱말 중간에서 줄을 바꾸지 않는다. 숫자는 자리를 맞춘다 */
-.stApp, .stApp * { word-break: keep-all; overflow-wrap: break-word; }
+/* 한국어는 낱말 중간에서 줄을 바꾸지 않는다. 숫자는 자리를 맞춘다.
+   Streamlit이 본문, 캡션, 버튼, 알림 글에 더 센 선택자로 word-break: break-word를 걸어서 !important로 이긴다 */
+.stApp, .stApp * { word-break: keep-all !important; overflow-wrap: break-word; }
 .stApp { font-variant-numeric: tabular-nums; }
+
+/* 브라우저가 그리는 곳도 같은 색으로: 글 선택, 스크롤 막대, 밑줄 간격, 키보드 초점 */
+::selection { background: #ddf4ff; color: #1f2328; }
+.stApp, .stApp * { scrollbar-width: thin; scrollbar-color: #afb8c1 transparent; }
+.stApp a { text-underline-offset: 3px; }
+.stApp :is(button, a, summary, [role="tab"]):focus-visible {
+  outline: 2px solid #0969da; outline-offset: 2px; box-shadow: none;
+}
+/* 탭 줄과 접힌 칸은 밖으로 나간 테두리를 잘라서 안쪽에 그린다 */
+.stApp :is(summary, [role="tab"]):focus-visible { outline-offset: -2px; }
+/* 입력 칸은 Streamlit이 1px 테두리 색만 바꿔서, 글을 치는 칸에 초점이 있을 때 감싼 칸에 같은 테두리를 두른다.
+   칸 안의 +, −, 달력 버튼은 위의 버튼 테두리를 쓴다 */
+.stApp :is([data-testid="stTextInputRootElement"], [data-testid="stTextAreaRootElement"],
+           [data-testid="stNumberInputContainer"], [data-testid="stSelectbox"] [role="group"]):has(:is(input, textarea):focus),
+.stApp [data-testid="stDateInputField"]:has([role="spinbutton"]:focus) {
+  outline: 2px solid #0969da; outline-offset: 1px;
+}
+
+/* 머리줄: 제목과 호출 방식을 한 줄에 두고 아래에 굵은 먹줄 하나. 폰에서는 두 줄로 접힌다 */
+.st-key-top { border-bottom: 2px solid #1f2328; padding-bottom: 0.625rem; row-gap: 0; }
+.st-key-top h1 { padding: 0; }
+/* 칸 머리(왼쪽 샘플 목록, 오른쪽 대화 머리): 아래에 굵은 먹줄. 두 단의 먹줄이 같은 높이에 오게 최소 높이를 맞춘다 */
+.st-key-queue-head, [class*="st-key-thread-"] {
+  min-height: 2.5rem; border-bottom: 2px solid #1f2328; padding-bottom: 0.5rem;
+}
+.st-key-queue-head h2, [class*="st-key-thread-"] h2 { padding: 0; }
+.st-key-queue-head [data-testid="stCaptionContainer"] p { font-size: 0.75rem; }
+/* 대화 머리: 행사 이름은 칸 제목보다 조금 크게. 옆의 상태는 네모 표지와 글
+   (차단 빨강, 출고 가능 초록, 해제됨 파랑, 검수 전은 빈 네모) */
+/* 여는 낫표(「)는 글자 칸 왼쪽 절반이 비어서, 그만큼 내어 먹줄 끝과 글자 끝을 맞춘다 */
+[class*="st-key-thread-"] h2 { font-size: 1.25rem; font-weight: 600; text-indent: -0.4em; }
+[class*="st-key-thread-"] [data-testid="stMarkdownContainer"] p {
+  display: flex; align-items: center; gap: 0.375rem; font-size: 0.8125rem; font-weight: 700;
+}
+[class*="st-key-thread-"] [data-testid="stMarkdownContainer"] p::before {
+  content: ""; width: 0.4375rem; height: 0.4375rem; background: currentColor;
+}
+.st-key-thread-blocked p { color: #cf222e; }
+.st-key-thread-releasable p { color: #1a7f37; }
+.st-key-thread-unblocked p { color: #0969da; }
+.st-key-thread-new p { color: #59636e; font-weight: 600; }
+.st-key-thread-new [data-testid="stMarkdownContainer"] p::before { background: none; box-shadow: inset 0 0 0 1px currentColor; }
+
+/* 샘플 목록(교정지 색인): 줄마다 가는 줄로 나누고 동그라미는 숨긴다.
+   고른 줄은 옅은 바탕과 굵은 이름. 이름 아래에 묶음 id(고정폭), 그 아래에 언어와 기준 답안 */
+/* 목록 높이는 화면에 맞춰서 바로 아래 검수 버튼이 첫 화면 안에 들게 한다.
+   높이는 목록을 감싼 칸의 flex(0 0 420px)가 정해서 그 칸에 건다. 안쪽 목록의 420px가 그보다 줄지 못하게 막아서
+   최소 높이를 푼다. 화면이 낮으면 목록은 두 줄 높이(11rem)까지 줄어서, 탭과 주소 창을 뺀 노트북 화면에서도
+   버튼이 첫 화면에 남는다. 폰 폭에서는 목록 아래로 리포트가 이어지므로, 검수를 누른 화면에 판정 줄까지 들게
+   목록을 늘 두 줄 높이로 둔다. 나머지 샘플은 목록 안에서 밀어 본다 */
+[data-testid="stLayoutWrapper"]:has(> .st-key-queue) {
+  flex: 0 0 max(11rem, calc(100dvh - 21.625rem)) !important; min-height: 0 !important;
+}
+@media (max-width: 640px) {
+  [data-testid="stLayoutWrapper"]:has(> .st-key-queue) { flex-basis: 11rem !important; }
+}
+.st-key-queue [role="radiogroup"] { gap: 0; align-items: stretch; }
+.st-key-queue [role="radiogroup"] > div {
+  position: relative; padding: 0.625rem 0.75rem; border-bottom: 1px solid #d1d9e0; cursor: pointer;
+}
+/* 손가락으로 누르는 화면은 누른 자리에 hover가 남으므로 마우스가 있을 때만 칠한다 */
+@media (hover: hover) {
+  .st-key-queue [role="radiogroup"] > div:hover { background: #f6f8fa; }
+}
+.st-key-queue [role="radiogroup"] > div:has(input:checked) { background: #eff2f5; }
+/* 이름표가 줄 전체를 덮어서 아래 줄(언어와 기준)을 눌러도 고른다 */
+.st-key-queue label[data-testid="stRadioOption"]::after { content: ""; position: absolute; inset: 0; }
+.st-key-queue label[data-testid="stRadioOption"] > div > div:first-child { display: none; }
+.st-key-queue label p { font-size: 0.9375rem; font-weight: 600; line-height: 1.4; }
+.st-key-queue label:has(input:checked) p { font-weight: 700; }
+.st-key-queue label code {
+  display: block; margin-top: 0.125rem; padding: 0; background: none;
+  color: #59636e; font-size: 0.75rem; font-weight: 400;
+}
+.st-key-queue [data-testid="stRadioCaption"] { margin: 0.125rem 0 0; padding: 0; }
+.st-key-queue [data-testid="stRadioCaption"] p { font-size: 0.75rem; }
+.st-key-queue [role="radiogroup"] > div:has(input:focus-visible) { outline: 2px solid #0969da; outline-offset: -2px; }
+
+/* 접힌 칸(근거 보기, 지난 검수, 일치, 아이템 정보): 상자 대신 아래 가는 줄만. 위는 앞 줄이 나눈다.
+   근거 보기 위는 대화 머리의 먹줄이다 */
+.stApp [data-testid="stExpander"] details { border-left: 0; border-right: 0; border-top: 0; }
+.stApp [data-testid="stExpander"] summary { padding-left: 0; padding-right: 0; font-weight: 600; }
+
+/* 접수 줄: 가운데 시각과 접수한 말, 양옆으로 가는 줄. 글이 길면 말이 두 줄로 접히고 줄은 남는다.
+   Streamlit은 접지 않는 가로 칸(wrap=False)을 스크롤 칸으로 두는데, 시각 글의 아래 여백만큼 넘쳐서 Chrome이 이 줄을
+   Tab 정지점으로 만들었다. 이 줄은 스크롤할 일이 없어서 넘침을 그대로 보인다 */
+[class*="st-key-received"] { gap: 0.75rem; overflow: visible; }
+[class*="st-key-received"]::before, [class*="st-key-received"]::after {
+  content: ""; flex: 1 1 1rem; min-width: 1rem; height: 1px; background: #d1d9e0;
+}
+[class*="st-key-received"] > div { min-width: 0; flex-shrink: 1; }
+[class*="st-key-received"] [data-testid="stText"] { font-size: 0.8125rem; color: #59636e; text-indent: -0.4em; }
+/* 말한 쪽 줄(검수 봇, 지난 검수의 담당자): 이름은 굵게. 검수 봇 앞에는 문서와 체크 표지(그림이라 낭독기는 읽지 않는다) */
+:is([class*="st-key-bot"], [class*="st-key-person-"]) { gap: 0.5rem; }
+:is([class*="st-key-bot"], [class*="st-key-person-"]) [data-testid="stMarkdownContainer"] p { font-size: 0.875rem; }
+[class*="st-key-bot"]::before {
+  content: ""; flex: none; box-sizing: border-box; width: 1.375rem; height: 1.375rem; border: 1.5px solid #1f2328;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231f2328' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20z'/%3E%3Cpath d='M14 3.5V8h4M9.5 13.5l2 2 3.5-4'/%3E%3C/svg%3E") center / 1rem no-repeat;
+}
+/* 시각은 고정폭 글자로, 바탕 없이 */
+:is([class*="st-key-received"], [class*="st-key-bot"]) [data-testid="stCaptionContainer"] code {
+  padding: 0; background: none; color: #1f2328; font-size: 0.75rem;
+}
+
+/* 검수 전 검사 범위(교정지의 색인): 상자 대신 위에 굵은 먹줄, 검사마다 아래에 가는 줄. 점 표시는 줄이 대신한다 */
+.st-key-scope { gap: 0.75rem; border-top: 2px solid #1f2328; }
+/* Streamlit은 마크다운 칸 아래를 -1rem 당겨서, 그대로 두면 아래 안내 글이 마지막 줄에 붙는다 */
+.st-key-scope [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
+.st-key-scope ul { margin: 0; padding: 0; list-style: none; }
+.st-key-scope li { margin: 0; padding: 0.5rem 0; border-bottom: 1px solid #d1d9e0; }
+.st-key-scope > :last-child p { color: #424a53; }
 
 /* 보조 글(캡션)은 Streamlit이 투명도 0.6으로 흐리게 해서 흰 바탕에서 2.6:1이다. 투명도를 빼고 색으로 4.5:1 넘게 맞춘다 */
 [data-testid="stCaptionContainer"] { opacity: 1; }
@@ -13,24 +128,77 @@
    띠를 감싼 칸이 탭 전체 안에서 붙어야 해서 그 칸에 건다 */
 [data-testid="stLayoutWrapper"]:has(> .st-key-flow) { position: sticky; top: 0; z-index: 10; }
 .st-key-flow {
-  background: #f6f8fa; border: 1px solid #d1d9e0; border-radius: 6px;
+  background: #f6f8fa; border: 1px solid #d1d9e0;
   padding: 0.5rem 0.75rem; gap: 0.25rem;
 }
 .st-key-flow [data-testid="stCaptionContainer"] p { color: #1f2328; font-weight: 600; }
 
-/* 판정 줄은 리포트에서 가장 먼저 읽히는 글이다 */
-.st-key-verdict [data-testid="stAlertContainer"] { padding: 0.875rem 1rem; border: 1px solid currentColor; }
-.st-key-verdict [data-testid="stAlertContainer"] p { font-size: 1.25rem; font-weight: 700; }
-
-/* 카드 테두리는 판정 색. 판정 이름은 카드 안 배지에 글자로 있다 */
-[class*="st-key-card-critical"] { border-color: #ff8182 !important; }
-[class*="st-key-card-warning"] { border-color: #fb8f44 !important; }
-[class*="st-key-card-unverifiable"] { border-color: #afb8c1 !important; }
-/* 두 쪽 값은 크게, 인용은 원문 상자로 */
-[class*="st-key-card-"] [data-testid="stColumn"] strong { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
-[class*="st-key-card-"] [data-testid="stColumn"] [data-testid="stText"] {
-  background: #f6f8fa; border-radius: 6px; padding: 0.375rem 0.625rem;
+/* 판정 줄은 리포트에서 가장 먼저 읽히는 글이라 화면에서 가장 크다. 상자 대신 위에 굵은 먹줄(리포트의 시작).
+   글자 색은 Streamlit 알림의 판정 색(차단 빨강, 출고 가능 초록, 해제됨 파랑)이고, 알림(role=alert)은 그대로 둔다.
+   바로 아래 검수 봇의 말은 한 단계 작게 */
+.st-key-verdict { gap: 0.5rem; border-top: 2px solid #1f2328; padding-top: 1rem; }
+.st-key-verdict [data-testid="stAlertContainer"] { padding: 0; background: none; border: 0; }
+.st-key-verdict [data-testid="stAlertContainer"] p {
+  font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2;
 }
+.st-key-verdict [data-testid="stMarkdown"] p { font-size: 1.0625rem; color: #424a53; }
+
+/* 문구 인용(교정 표시): 근거 행이 가리키는 원문 줄. 이름(공지 문구)은 왼쪽 여백에 두고 폰에서는 위로 올린다.
+   어긋난 값에는 형광펜 밑줄과 행 번호(고정폭)를 단다. 색은 판정 색(치명적 빨강, 경고 주황, 확인 불가 회색) */
+/* Streamlit은 마크다운 인용을 투명도 0.6으로 흐리게 하고(대비 4.25:1), 마크다운 칸 아래를 -1rem 당겨서 근거 행에 붙인다 */
+.st-key-quote [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
+.st-key-quote figure { display: flex; gap: 1rem; margin: 0; }
+.st-key-quote figcaption {
+  flex: none; width: 4.5rem; padding-top: 0.25rem; font-size: 0.75rem; font-weight: 600; color: #59636e;
+}
+.st-key-quote blockquote { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; opacity: 1; }
+.st-key-quote blockquote p { margin: 0; font-size: 1rem; line-height: 1.75; }
+.st-key-quote mark {
+  padding: 0 1px; color: inherit; font-weight: 700;
+  background: linear-gradient(transparent 58%, #ffebe9 58%); box-shadow: inset 0 -2px #cf222e;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.st-key-quote sup {
+  margin-left: 1px; font-family: "Source Code Pro", monospace; font-size: 0.6875rem; line-height: 0; color: #cf222e;
+}
+.st-key-quote mark.warning { background: linear-gradient(transparent 58%, #fff1e5 58%); box-shadow: inset 0 -2px #bc4c00; }
+.st-key-quote mark.warning sup { color: #bc4c00; }
+.st-key-quote mark.unverifiable { background: linear-gradient(transparent 58%, #eff2f5 58%); box-shadow: inset 0 -2px #59636e; }
+.st-key-quote mark.unverifiable sup { color: #59636e; }
+
+/* 근거 행(교정지의 지적 목록): 상자 없이 첫 행 위에 굵은 먹줄, 행 사이에 가는 줄, 끝에 결론 이중선.
+   행 번호는 왼쪽 여백(문구 인용의 이름 칸과 같은 4.5rem)에 두어 인용의 표시 번호와 세로로 맞춘다 */
+.st-key-findings { gap: 0; border-top: 2px solid #1f2328; border-bottom: 3px double #1f2328; }
+.st-key-findings > [data-testid="stLayoutWrapper"] + [data-testid="stLayoutWrapper"] > [class*="st-key-card-"] {
+  border-top: 1px solid #d1d9e0;
+}
+[class*="st-key-card-"] { gap: 1rem; padding: 1rem 0 1.25rem; }
+[class*="st-key-card-"] > [data-testid="stElementContainer"]:first-child { flex: 0 0 4.5rem; }
+/* 행 번호는 고정폭 글자로 바탕 없이, 판정 색 */
+[class*="st-key-card-"] > [data-testid="stElementContainer"]:first-child code {
+  padding: 0; background: none; font-size: 0.875rem; font-weight: 700;
+}
+[class*="st-key-card-critical"] > :first-child code { color: #cf222e; }
+[class*="st-key-card-warning"] > :first-child code { color: #bc4c00; }
+[class*="st-key-card-unverifiable"] > :first-child code { color: #59636e; }
+/* 판정 이름과 고른 처리는 칠한 배지 대신 네모 표지와 글자(대화 머리의 상태와 같은 모양). 확인 불가는 빈 네모.
+   Streamlit은 배지의 글자 색과 바탕을 style 속성에 넣고 배지를 inline-block으로 둔다.
+   그래서 바탕만 !important로 걷고, 네모 표지도 inline-block으로 세워 글자 가운데에 맞춘다 */
+[class*="st-key-card-"] .stMarkdownBadge {
+  margin-right: 0.25rem; padding: 0 !important; background: none !important; font-weight: 700;
+}
+[class*="st-key-card-"] .stMarkdownBadge::before {
+  content: ""; display: inline-block; width: 0.4375rem; height: 0.4375rem; margin: 0 0.3125rem 0.125rem 0;
+  vertical-align: middle; background: currentColor;
+}
+[class*="st-key-card-unverifiable"] .stMarkdownBadge::before { background: none; box-shadow: inset 0 0 0 1px currentColor; }
+/* 검사 이름은 행의 제목이라 한 단계 크게 */
+[class*="st-key-card-"] > [data-testid="stLayoutWrapper"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:first-child strong {
+  font-size: 1.0625rem;
+}
+/* 두 쪽 값은 크게, 그 아래 인용(원문 조각이나 원본 위치)은 상자 없이 한 단계 작게 */
+[class*="st-key-card-"] [data-testid="stColumn"] strong { font-size: 1.25rem; font-weight: 700; line-height: 1.25; }
+[class*="st-key-card-"] [data-testid="stColumn"] [data-testid="stText"] { font-size: 0.875rem; color: #424a53; }
 /* 폰 폭에서도 두 쪽 값과 처리 버튼 셋은 한 줄에 나란히 둔다 */
 [class*="st-key-card-"] [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; gap: 0.5rem; }
 [class*="st-key-card-"] [data-testid="stColumn"] { min-width: 0; flex: 1 1 0; }
@@ -42,7 +210,19 @@
 
 @media (max-width: 640px) {
   .st-key-flow { padding: 0.375rem 0.5rem; }
-  .st-key-verdict [data-testid="stAlertContainer"] p { font-size: 1.125rem; }
-  /* 카드 버튼 글이 길면 두 줄로 */
+  /* 흐름 띠는 폰에서도 맨 위에 붙어 화면을 늘 가리므로 글을 한 단계 줄인다 */
+  .st-key-flow p { font-size: 0.8125rem; }
+  .st-key-flow .stMarkdownBadge { font-size: 0.75rem !important; }
+  /* 두 단이 위아래로 쌓이면 두 단 사이 간격(4rem)이 검수 버튼과 대화 머리 사이 빈칸이 되어 줄인다 */
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-queue-head) { row-gap: 1.5rem; }
+  .st-key-verdict [data-testid="stAlertContainer"] p { font-size: 1.375rem; }
+  .st-key-quote figure { flex-direction: column; gap: 0.125rem; }
+  .st-key-quote figcaption { width: auto; padding-top: 0; }
+  /* 폰에서는 인용 이름이 위로 올라가므로 행 번호 여백도 번호 폭만큼만 둔다 */
+  [class*="st-key-card-"] { gap: 0.5rem; }
+  [class*="st-key-card-"] > [data-testid="stElementContainer"]:first-child { flex-basis: 1.75rem; }
+  /* 두 쪽 값이 반 폭에서 한 줄에 들게(2026-12-25 (금)) */
+  [class*="st-key-card-"] [data-testid="stColumn"] strong { font-size: 1.125rem; }
+  /* 처리 버튼 글이 길면 두 줄로 */
   [class*="st-key-card-"] [data-testid="stButton"] button p { font-size: 0.8125rem; white-space: normal; line-height: 1.25; }
 }

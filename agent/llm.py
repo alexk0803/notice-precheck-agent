@@ -46,7 +46,7 @@ BACKOFF_SECONDS = (1, 2, 4, 8)
 # 12/8 실측: 성공 응답은 1초 안팎이다. 다시 보낼 때 남은 시간이 이보다 적으면 보내지 않는다
 MIN_ATTEMPT_SECONDS = 5
 USER_AGENT = "notice-precheck-agent"
-# 실제 호출 상한(접속마다 횟수, Groq 하루 한도)에 닿았을 때 화면과 카드 이유에 쓰는 말
+# 실제 호출 상한(접속마다 횟수, Groq 하루 한도)에 닿았을 때 화면과 근거 행의 이유에 쓰는 말
 LIMIT_MESSAGE = "오늘 실제 호출 한도를 다 썼어요"
 
 

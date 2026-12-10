@@ -32,8 +32,14 @@ STEP_TIMEOUT = 30
 SCENE_DIR = Path(__file__).resolve().parent / "scenes"
 
 # 화면 요소를 찾는 자바스크립트
-# 고른 샘플의 이름은 innerText가 아니라 입력 칸의 value에 있다
-SELECTBOX = "document.querySelector('[data-testid=stSelectbox] input')"
+# 샘플 목록(라디오). 목록 이름 끝의 묶음 id는 `code` 글자다
+SAMPLE_LIST = "document.querySelector('.st-key-queue [role=radiogroup]')"
+PICKED_SAMPLE = (
+    "[...document.querySelectorAll('.st-key-queue input[type=radio]')].find(i => i.checked)"
+    "?.closest('label')?.querySelector('code')?.innerText.trim()"
+)
+# 문구와 설정 칸이 든 근거 보기(접힌 칸)
+EVIDENCE = "document.querySelector('.st-key-evidence details, details.st-key-evidence')"
 CHECK_BUTTON = (
     "[...document.querySelectorAll('button')].find(b => b.innerText.trim() === '검수')"
 )
@@ -46,15 +52,17 @@ APP_IDLE = "!document.querySelector('[data-testid=stStatusWidget]')"
 # 앱이 예외를 내면 Streamlit이 그 자리에 오류 상자를 그리고, 그 앞까지 그린 화면은 그대로 둔다
 ERROR_BOX = "document.querySelector('[data-testid=stException]')?.innerText"
 # 화면의 글자와, innerText에 잡히지 않는 입력 칸 값(고른 샘플, 문구, 설정 값, 사유와 담당자).
+# 샘플 목록은 모든 묶음 이름이 화면 글자에 있어서, 고른 것은 "고른 샘플: <묶음 id>" 줄로 따로 적는다.
 # 체크 상자는 켜졌으면 true다
 PAGE_TEXT = (
     "(() => { const main = document.querySelector('[data-testid=stMain]') || document.body;"
-    " const fields = [...main.querySelectorAll('[data-testid=stSelectbox],"
-    " [data-testid=stTextArea], [data-testid=stNumberInput],"
+    f" const picked = {PICKED_SAMPLE};"
+    " const fields = ['고른 샘플: ' + (picked || ''), ...[...main.querySelectorAll("
+    " '[data-testid=stTextArea], [data-testid=stNumberInput],"
     " [data-testid=stTextInput], [data-testid=stCheckbox]')].map(w => {"
     " const f = w.querySelector('input, textarea');"
     " const value = !f ? '' : f.type === 'checkbox' ? f.checked : f.value;"
-    " return (w.querySelector('label')?.innerText.trim() || '') + ': ' + value; });"
+    " return (w.querySelector('label')?.innerText.trim() || '') + ': ' + value; })];"
     " return main.innerText + '\\n\\n--- 입력 칸 ---\\n' + fields.join('\\n'); })()"
 )
 
@@ -182,15 +190,22 @@ def widget_input(test_id: str, label: str, tag: str) -> str:
 
 
 async def pick(cdp: Cdp, bundle_id: str):
-    # 괄호까지 쳐야 이름이 앞부분만 같은 다른 묶음(…-fixed)이 걸리지 않는다
-    await cdp.click(SELECTBOX)
-    await cdp.send("Input.insertText", text=f"({bundle_id})")
-    await asyncio.sleep(0.5)
-    await cdp.key("Enter", "Enter", 13)
-    await cdp.wait_for(
-        f"{SELECTBOX}.value.includes({json.dumps(f'({bundle_id})')})",
-        f"샘플 {bundle_id}",
+    """샘플 목록에서 묶음 id가 꼭 같은 줄을 누른다. 앞부분만 같은 다른 묶음(…-fixed)은 걸리지 않고, 없는 묶음이면 실패한다."""
+    row = (
+        "[...document.querySelectorAll('.st-key-queue label')]"
+        f".find(l => l.querySelector('code')?.innerText.trim() === {json.dumps(bundle_id)})"
     )
+    await cdp.click(row)
+    await cdp.wait_for(
+        f"{PICKED_SAMPLE} === {json.dumps(bundle_id)}", f"샘플 {bundle_id}"
+    )
+
+
+async def open_evidence(cdp: Cdp):
+    """문구와 설정 칸이 든 근거 보기를 편다. 이미 펴져 있으면 그대로 둔다."""
+    if not await cdp.js(f"{EVIDENCE}?.open"):
+        await cdp.click(f"{EVIDENCE}.querySelector('summary')")
+        await cdp.wait_for(f"{EVIDENCE}?.open", "근거 보기 펴기")
 
 
 async def check(cdp: Cdp):
@@ -203,11 +218,13 @@ async def check(cdp: Cdp):
 
 
 async def set_discount(cdp: Cdp, item: str, pct: int):
+    await open_evidence(cdp)
     await cdp.replace_input(widget_input("stNumberInput", item, "input"), str(pct))
     await cdp.wait_for("true", f"{item} 할인율 {pct}")
 
 
 async def set_price(cdp: Cdp, item: str, price: int):
+    await open_evidence(cdp)
     field = widget_input("stNumberInput", f"{item} 판매가", "input")
     await cdp.replace_input(field, str(price))
     await cdp.wait_for("true", f"{item} 판매가 {price}")
@@ -215,6 +232,7 @@ async def set_price(cdp: Cdp, item: str, price: int):
 
 async def set_replica(cdp: Cdp, item: str, allowed: bool):
     """설정의 "<아이템> 레플리카 허용" 상자가 allowed가 되게 한다. 이미 그렇면 누르지 않는다."""
+    await open_evidence(cdp)
     box = widget_input("stCheckbox", f"{item} 레플리카 허용", "input")
     if await cdp.js(f"{box}?.checked") != allowed:
         # 상자 자체는 보이지 않게 숨어 있어서 이름표를 누른다
@@ -226,6 +244,7 @@ async def set_replica(cdp: Cdp, item: str, allowed: bool):
 
 async def edit_notice(cdp: Cdp, old: str, new: str):
     # 문구 칸의 글은 innerText에 잡히지 않으므로 칸의 value를 읽어 바꾼다
+    await open_evidence(cdp)
     area = widget_input("stTextArea", "공지", "textarea")
     text = await cdp.js(f"{area}.value")
     if old not in text:
@@ -234,19 +253,33 @@ async def edit_notice(cdp: Cdp, old: str, new: str):
     await cdp.wait_for(f"{area}.value.includes({json.dumps(new)})", "공지 고침")
 
 
+async def reveal(cdp: Cdp, element_js: str):
+    """element_js가 아직 화면에 없거나 근거 보기 안의 것이면 근거 보기를 편다.
+    근거 보기의 제목 줄(summary) 자체는 그대로 둔다. 먼저 펴면 누를 때 도로 접힌다."""
+    inside = (
+        f"(() => {{ const e = {element_js}, d = {EVIDENCE};"
+        " return !!e && !!d && d.contains(e) && e !== d.querySelector('summary'); })()"
+    )
+    if not await cdp.js(f"!!({element_js})") or await cdp.js(inside):
+        await open_evidence(cdp)
+
+
 async def fill(cdp: Cdp, label: str, text: str):
-    """이름표가 label인 한 줄 입력 칸(기각 사유, 해제 사유, 담당자)에 text를 넣고 Enter로 넘긴다."""
+    """이름표가 label인 한 줄 입력 칸(기각 사유, 해제 사유, 담당자, 근거 보기의 해금 조건)에 text를 넣고 Enter로 넘긴다."""
     field = widget_input("stTextInput", label, "input")
+    await reveal(cdp, field)
     await cdp.replace_input(field, text)
     await cdp.wait_for(f"{field}.value === {json.dumps(text)}", f"{label} 입력")
 
 
 async def click_text(cdp: Cdp, text: str):
-    """글자에 text가 든 버튼, 접힌 칸("일치 2건"), 탭("비교표")을 누른다. 접힌 칸 글자 앞에는 아이콘 이름이 붙는다."""
+    """글자에 text가 든 버튼, 접힌 칸("일치 2건"), 탭("비교표")을 누른다. 접힌 칸 글자 앞에는 아이콘 이름이 붙는다.
+    근거 보기 안의 것("아이템 정보 1개")이면 근거 보기를 먼저 편다."""
     target = (
         "[...document.querySelectorAll('button, summary, [role=tab]')]"
         f".find(e => e.innerText.includes({json.dumps(text)}))"
     )
+    await reveal(cdp, target)
     await cdp.click(target)
     await cdp.wait_for("true", f"'{text}' 누름")
 
@@ -311,7 +344,7 @@ async def run_scene(cdp: Cdp, app_url: str, name: str, out_dir: Path):
     stem = Path(name).stem
     print(stem)
     await cdp.send("Page.navigate", url=app_url)
-    await cdp.wait_for(f"{SELECTBOX} && {CHECK_BUTTON}", "첫 화면")
+    await cdp.wait_for(f"{SAMPLE_LIST} && {CHECK_BUTTON}", "첫 화면")
     try:
         for action, *args in load_scene(name)["steps"]:
             if action == "shoot":

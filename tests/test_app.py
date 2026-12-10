@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from agent import Finding, Side
 from agent.check import COVERAGE, check_bundle, load_bundle
 from agent.llm import LlmClient
 from agent.report import SEVERITY
@@ -22,6 +23,7 @@ from app.view import (
     expected_line,
     load_expected,
     load_samples,
+    quote_figure,
     scope_lines,
 )
 from tools.verify import bundle_paths
@@ -37,7 +39,7 @@ def recorded(monkeypatch):
 
 def open_sample(bundle_id: str) -> AppTest:
     at = AppTest.from_file(str(APP), default_timeout=30).run()
-    at.selectbox(key="sample").select(bundle_id).run()
+    at.radio(key="sample").set_value(bundle_id).run()
     return at
 
 
@@ -56,6 +58,12 @@ def badges(at: AppTest) -> str:
 
 def captions(at: AppTest) -> list[str]:
     return [c.value for c in at.caption]
+
+
+def picked(at: AppTest) -> tuple[str, str]:
+    """샘플 목록에서 고른 줄의 이름과 그 아래 줄."""
+    sample = at.radio(key="sample")
+    return sample.options[sample.index], sample.proto.captions[sample.index]
 
 
 def test_bot_column_shows_check_scope_until_first_check(recorded):
@@ -168,7 +176,7 @@ def test_cost_line_marks_recorded_replay(recorded):
 def test_fake_failure_blocks_with_unverifiable_card(monkeypatch):
     monkeypatch.setenv("LLM_MODE", "fake")
     at = open_sample("dev-sale-popeye")
-    assert "가짜 실패" in badges(at)
+    assert any("가짜 실패" in c for c in captions(at))
     check(at)
     [verdict] = at.error
     assert "확인 불가 1" in verdict.value
@@ -200,7 +208,7 @@ def test_demo_replays_groq_by_default_and_claude_as_backup(
     if provider:
         monkeypatch.setenv("LLM_PROVIDER", provider)
     at = check(open_sample("dev-sale-popeye"))
-    assert f":blue-badge[저장된 응답 · {model}]" in badges(at)
+    assert f"샘플 데이터 · 저장된 응답 · {model}" in captions(at)
     [verdict] = at.error
     assert verdict.value == "차단 · 치명적 1 · 경고 0 · 확인 불가 0"
     assert quote in [t.value for t in at.text]
@@ -211,16 +219,16 @@ def test_demo_replays_groq_by_default_and_claude_as_backup(
 def test_changing_sample_clears_report(recorded):
     at = check(open_sample("dev-sale-popeye"))
     assert at.error
-    at.selectbox(key="sample").select("dev-sale-two-rates").run()
+    at.radio(key="sample").set_value("dev-sale-two-rates").run()
     assert not at.error and not at.success
-    assert "저장된 응답" in badges(at)
+    assert any("저장된 응답" in c for c in captions(at))
 
 
 def test_korean_weekday_fixed_in_notice_is_releasable(recorded):
     at = open_sample("dev-ko-weekday")
-    assert (
-        "[한국어] 겨울 사진 공모전 (dev-ko-weekday) · 기준: 차단 · 요일"
-        in at.selectbox(key="sample").options
+    assert picked(at) == (
+        "겨울 사진 공모전 `dev-ko-weekday`",
+        "한국어 · 기준: 차단 · 요일",
     )
     assert not [c for c in captions(at) if c.startswith("번역:")]
     check(at)
@@ -324,7 +332,7 @@ def test_item_info_shown_read_only_in_intake(recorded):
 def test_every_source_path_reads_in_korean():
     """검사가 적는 설정·아이템 정보 안의 경로는 칸마다 한국어 이름표가 있다.
 
-    없으면 카드의 원본 위치에 영어 칸 이름(condition)이 그대로 보인다.
+    없으면 근거 행의 원본 위치에 영어 칸 이름(condition)이 그대로 보인다.
     """
     names = set()
     for _, path in bundle_paths():
@@ -341,7 +349,7 @@ def test_every_source_path_reads_in_korean():
 def test_every_checked_setting_has_an_intake_control():
     """검사가 대조하는 설정 항목마다 접수에 고칠 칸이 있다.
 
-    없으면 그 카드에서 "설정을 고친다"를 골라도 고칠 곳이 없다. 새 검사가 설정 항목을
+    없으면 그 근거 행에서 "설정을 고친다"를 골라도 고칠 곳이 없다. 새 검사가 설정 항목을
     대조하면 SETTING_FIELDS에 칸을 더할 때까지 이 시험이 실패한다.
     """
     checked = {
@@ -356,9 +364,9 @@ def test_every_checked_setting_has_an_intake_control():
 
 def test_japanese_sample_shows_translation_and_language(recorded):
     at = open_sample("dev-sale-popeye")
-    assert (
-        "[일본어] あなただけのセール (dev-sale-popeye) · 기준: 차단 · 할인율"
-        in at.selectbox(key="sample").options
+    assert picked(at) == (
+        "あなただけのセール `dev-sale-popeye`",
+        "일본어 · 기준: 차단 · 할인율",
     )
     assert any(c.startswith("번역: 「당신만을 위한 세일」") for c in captions(at))
 
@@ -375,10 +383,24 @@ def test_edited_notice_hides_stale_translation(recorded):
     assert any(c.startswith("번역: 「당신만을 위한 세일」") for c in captions(at))
 
 
+def test_samples_with_the_same_event_name_are_told_apart(recorded):
+    """목록은 보이는 이름으로 고른 것을 가린다. 행사 이름이 같은 묶음(겨울맞이 감사 세일 넷)도 저마다 골라진다."""
+    for bundle_id in (
+        "dev-ko-winter-sale-fixed",
+        "dev-ko-no-rate",
+        "dev-ko-winter-sale",
+    ):
+        at = open_sample(bundle_id)
+        assert at.radio(key="sample").value == bundle_id
+        assert picked(at)[0] == f"겨울맞이 감사 세일 `{bundle_id}`"
+
+
 def test_first_screen_opens_on_korean_winter_sale(recorded):
     at = AppTest.from_file(str(APP), default_timeout=30).run()
     assert not at.exception
-    assert at.selectbox(key="sample").value == "dev-ko-winter-sale"
+    assert at.radio(key="sample").value == "dev-ko-winter-sale"
+    # 목록 칸은 몇 줄만 보인다(폰 세 줄, 1280×720 네 줄 남짓). 처음 고른 샘플이 첫 화면에 보이게 맨 위에 둔다
+    assert at.radio(key="sample").index == 0
 
 
 def test_every_schema_field_has_a_screen_label():
@@ -416,8 +438,11 @@ def test_scene1_fix_settings_then_recheck_is_releasable(recorded):
     [verdict] = at.error
     assert verdict.value.startswith("차단 · 치명적 1")
 
+    assert not at.session_state["evidence"]
     press(at, "설정을 고친다")
-    assert "왼쪽 접수 칸에서 설정을 고치고 검수를 다시 눌러 주세요." in badges(at)
+    assert "위 근거 보기에서 설정을 고치고 검수를 다시 눌러 주세요." in badges(at)
+    # 고칠 칸이 든 근거 보기가 펴진다
+    assert at.session_state["evidence"]
     [verdict] = at.error
     assert verdict.value.startswith("차단")
     [row] = record(at)
@@ -460,11 +485,50 @@ def test_dismiss_needs_reason_then_unblocks(recorded):
     assert "わんわんポップアイ" in row["대상"]
 
 
+def place(at: AppTest, node) -> tuple[int, ...] | None:
+    """화면 나무에서 node가 놓인 자리(칸마다 몇째인지). 자리가 바뀌면 브라우저는 그 칸을 새로 그린다."""
+
+    def walk(block, path):
+        for index, child in getattr(block, "children", {}).items():
+            if child is node:
+                return (*path, index)
+            if (found := walk(child, (*path, index))) is not None:
+                return found
+        return None
+
+    return walk(at.main, ())
+
+
+@pytest.mark.parametrize(
+    "label, reason",
+    [
+        ("문구를 고친다", ""),
+        ("설정을 고친다", ""),
+        ("오탐으로 기각한다", "공지의 30%가 맞음"),
+    ],
+)
+def test_handling_stays_in_place_after_a_choice(recorded, label, reason):
+    """처리를 고른 뒤에도 사유 칸과 버튼 셋이 같은 자리에 남는다. 자리가 밀리면 브라우저가 다시 그려서
+    Enter로 누른 버튼의 키보드 초점이 사라진다(#121). 고른 처리는 그 위에 늘 있는 칸에 나온다."""
+    at = check(open_sample("dev-sale-popeye"))
+    fields = [*at.text_input, *at.button]
+    before = {
+        field.key: place(at, field) for field in fields if ":" in (field.key or "")
+    }
+    assert len(before) == 4
+    if reason:
+        fill(at, "기각 사유", reason)
+    press(at, label)
+    after = {field.key: place(at, field) for field in [*at.text_input, *at.button]}
+    assert {key: after[key] for key in before} == before
+    assert not at.warning
+
+
 def test_scene2_unverifiable_released_with_reason(recorded):
     at = check(open_sample("dev-sale-no-rate"))
     [verdict] = at.error
     assert verdict.value == "차단 · 치명적 0 · 경고 0 · 확인 불가 1"
-    # 확인 불가 카드에는 처리 버튼 셋도 고칠 곳도 없다. 봇은 대조하지 못해 막았다고 말한다
+    # 확인 불가 행에는 처리 버튼 셋도 고칠 곳도 없다. 봇은 대조하지 못해 막았다고 말한다
     assert not [b for b in at.button if b.label == "오탐으로 기각한다"]
     assert "확인 불가는 아래 차단 해제에서 사유를 적고 풀어요." in captions(at)
     assert not [t for t in at.text if t.value.startswith("고칠 곳은")]
@@ -531,7 +595,7 @@ def test_card_names_where_to_fix_without_picking_a_side(recorded, bundle_id, lin
     """고칠 곳은 두 쪽을 다 적고, 어느 쪽이 맞는지는 담당자에게 맡긴다(FR-15)."""
     at = check(open_sample(bundle_id))
     assert (
-        "이대로 내보내면 안 되는 곳이 1군데예요. 카드마다 고칠 곳을 적었어요."
+        "이대로 내보내면 안 되는 곳이 1군데예요. 번호마다 고칠 곳을 적었어요."
         in shown_values(at)
     )
     assert line in [t.value for t in at.text]
@@ -555,7 +619,20 @@ def test_recheck_folds_earlier_rounds_and_keeps_one_verdict(recorded):
     assert fold.label == "지난 검수 2회 보기"
     past_verdict = "**차단 · 치명적 1 · 경고 0 · 확인 불가 0**"
     past_card = ":red-badge[치명적] 할인율 · 30% ≠ 10%"
-    assert [m.value for m in fold.markdown] == [past_verdict, past_card] * 2
+    # 차례마다 검수 봇 줄, 판정 줄, 근거 행 한 줄씩. 처리가 있었던 첫 차례에는 담당자 줄이 붙는다
+    assert [m.value for m in fold.markdown] == [
+        "**검수 봇**",
+        past_verdict,
+        past_card,
+        "**담당자**",
+        "**검수 봇**",
+        past_verdict,
+        past_card,
+    ]
+    # 접수 줄과 검수 봇 줄에는 그 차례를 검수한 시각이 붙는다
+    assert [bool(re.fullmatch(r"`\d\d:\d\d`", c.value)) for c in fold.caption] == [
+        True
+    ] * 4
     assert [t.value for t in fold.text] == [
         "「あなただけのセール」 묶음을 접수했어요.",
         "할인율 · 공지 · わんわんポップアイ/あなただけのセール · 할인율 · 설정을 고친다",
@@ -565,8 +642,104 @@ def test_recheck_folds_earlier_rounds_and_keeps_one_verdict(recorded):
         t.value for t in at.text
     ]
 
-    at.selectbox(key="sample").select("dev-sale-two-rates").run()
+    at.radio(key="sample").set_value("dev-sale-two-rates").run()
     assert not [e for e in at.expander if e.label.startswith("지난 검수")]
+
+
+def test_thread_head_names_the_bundle_and_its_state(recorded):
+    """대화 머리에는 고른 묶음의 행사 이름과 지금 상태가 있다. 검수 전 → 차단 → 해제됨으로 바뀐다."""
+    at = open_sample("dev-sale-no-rate")
+    assert "「春のセール」" in [h.value for h in at.header]
+    assert "검수 전" in shown_values(at)
+
+    check(at)
+    assert "차단" in shown_values(at)
+    assert "검수 봇" in shown_values(at)
+    # 접수 줄과 검수 봇 줄에 같은 검수 시각이 고정폭 글자로 붙는다
+    times = [c for c in captions(at) if re.fullmatch(r"`\d\d:\d\d`", c)]
+    assert len(times) == 2 and times[0] == times[1]
+
+    fill(at, "해제 사유", "운영팀에 할인율 10%를 확인함")
+    press(at, "사유를 적고 해제")
+    assert "해제됨" in shown_values(at)
+    assert "차단" not in shown_values(at)
+
+
+def quote(at: AppTest) -> str:
+    """판정 아래의 문구 인용(HTML). 없으면 빈 글이다."""
+    return next((m.value for m in at.markdown if m.value.startswith("<figure>")), "")
+
+
+def test_quote_marks_card_values_in_the_checked_wording(recorded):
+    """판정 아래 문구 인용: 근거 행이 가리키는 공지 줄을 원문 순서로 두고, 어긋난 값에 표시와 행 번호를 단다.
+    번호는 근거 행 왼쪽 여백의 01, 02와 같고, 번호 바로 뒤에 그 행의 머리가 온다.
+    인용은 검수한 원문이라 문구를 고쳐도 다시 검수하기 전까지 그대로다."""
+    at = check(open_sample("dev-ko-winter-sale"))
+    assert quote(at) == (
+        "<figure><figcaption>공지 문구</figcaption><blockquote>"
+        "<p>이벤트 기간: 2026년 12월 18일(금) 15:00 ~ 12월 25일"
+        '<mark class="critical">(목)<sup aria-hidden="true">2</sup></mark> 23:59</p>'
+        '<p>- 「반짝반짝 눈꽃 장갑」 <mark class="critical">30%<sup aria-hidden="true">1</sup>'
+        "</mark> 할인</p></blockquote></figure>"
+    )
+    shown = [m.value for m in at.markdown]
+    assert [(v, shown[i + 1]) for i, v in enumerate(shown) if v.startswith("`0")] == [
+        ("`01`", ":red-badge[치명적] **할인율** · LLM이 뽑고 코드가 대조"),
+        ("`02`", ":red-badge[치명적] **요일** · 코드로 판정"),
+    ]
+
+    [notice] = [t for t in at.text_area if t.label == "공지"]
+    notice.set_value(notice.value.replace("23:59", "23:59까지")).run()
+    assert "까지" not in quote(at)
+    check(at)
+    assert '(목)<sup aria-hidden="true">' in quote(at)
+    assert "23:59까지</p>" in quote(at)
+
+
+def test_quote_escapes_wording_and_keeps_excerpts_it_cannot_find():
+    """원문은 이스케이프한다. 두 근거 행이 같은 곳을 가리키면 표시 하나에 번호를 함께 달고,
+    값을 못 찾으면 조각 전체에, 원문에 없는 조각(이어 붙인 조각)은 원문 줄 뒤에 따로 둔다."""
+    bundle = {
+        "lang": "ko",
+        "wording": {"notice": {"ko": "안내\n<b>30%</b> & 할인\n끝"}},
+    }
+    setting = Side(
+        "event_settings[가].discount_pct", 10, "event_settings.sales[0].discount_pct"
+    )
+    numbered = [
+        Finding(
+            "discount",
+            "critical",
+            (Side("notice[가].discount_pct", 30, "<b>30%</b> & 할인"), setting),
+            "",
+            "llm",
+            "compare",
+        ),
+        Finding(
+            "discount",
+            "unverifiable",
+            (Side("notice[가].discount_pct", None, "<b>30%</b> & 할인"), setting),
+            "",
+            "llm",
+            "extract",
+        ),
+        Finding(
+            "discount",
+            "unverifiable",
+            (Side("notice[나].discount_pct", None, "안내 / 끝"), setting),
+            "",
+            "llm",
+            "extract",
+        ),
+    ]
+    assert quote_figure(numbered, bundle) == (
+        "<figure><figcaption>공지 문구</figcaption><blockquote>"
+        '<p>&lt;b&gt;<mark class="critical">30%<sup aria-hidden="true">1,2</sup></mark>'
+        "&lt;/b&gt; &amp; 할인</p>"
+        '<p><mark class="unverifiable">안내 / 끝<sup aria-hidden="true">3</sup></mark></p>'
+        "</blockquote></figure>"
+    )
+    assert quote_figure(numbered[:0], bundle) is None
 
 
 def test_comparison_tab_shows_unmeasured(recorded):
