@@ -3,12 +3,12 @@
   "event_name": "応募フォームの期間誤記",
   "wording": {
     "notice": {
-      "ja": "【応募フォーム】\n応募期間：9/11～9/15",
-      "ko": "【응모 폼】\n응모 기간: 9/11~9/15"
-    },
-    "entry_form": {
       "ja": "【開催期間】\n応募期間：9/1～9/5",
       "ko": "【개최 기간】\n응모 기간: 9/1~9/5"
+    },
+    "entry_form": {
+      "ja": "【応募フォーム】\n応募期間：9/11～9/15",
+      "ko": "【응모 폼】\n응모 기간: 9/11~9/15"
     }
   },
   "event_settings": {
@@ -23,6 +23,7 @@
   },
   "fabricated": [
     "event_name",
+    "wording.notice",
     "wording.entry_form",
     "event_settings.period"
   ]
