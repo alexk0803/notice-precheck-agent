@@ -8,8 +8,16 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from agent.check import COVERAGE
-from app.view import FIELD_LABEL, SETTING_FIELDS, expected_line, load_expected
+from agent.check import COVERAGE, check_bundle, load_bundle
+from agent.llm import LlmClient
+from app.view import (
+    FIELD_LABEL,
+    PATH_LABEL,
+    SETTING_FIELDS,
+    expected_line,
+    load_expected,
+)
+from tools.verify import bundle_paths
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "app" / "streamlit_app.py"
@@ -260,6 +268,23 @@ def test_item_info_shown_read_only_in_intake(recorded):
     assert [t.value for t in info.text] == ["しずくの和傘 (item-30988) · 레플리카 불가"]
     # 읽기 전용이라 칸 안에 입력 위젯이 없다
     assert not info.text_input and not info.number_input and not info.checkbox
+
+
+def test_every_source_path_reads_in_korean():
+    """검사가 적는 설정·아이템 정보 안의 경로는 칸마다 한국어 이름표가 있다.
+
+    없으면 카드의 원본 위치에 영어 칸 이름(condition)이 그대로 보인다.
+    """
+    names = set()
+    for _, path in bundle_paths():
+        llm = LlmClient("recorded", path.parent / "responses")
+        for finding in check_bundle(load_bundle(path), llm).findings:
+            for side in finding.sides:
+                if side.quote and side.ref.startswith(
+                    ("event_settings[", "item_info[")
+                ):
+                    names |= {part.partition("[")[0] for part in side.quote.split(".")}
+    assert names - set(PATH_LABEL) - set(FIELD_LABEL) == set()
 
 
 def test_every_checked_setting_has_an_intake_control():

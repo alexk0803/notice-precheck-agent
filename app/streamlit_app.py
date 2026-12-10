@@ -156,15 +156,18 @@ def show_refusal(where: str):
 
 
 def setting_input(field: str, label: str, value, key: str):
-    """설정 칸 하나. 참거짓은 체크 상자, 일시는 날짜 칸, 수는 숫자 칸이다. 할인율만 100을 넘지 않는다.
+    """설정 칸 하나. 참거짓은 체크 상자, 일시는 날짜 칸, 글자는 글 칸, 수는 숫자 칸이다.
+    할인율만 100을 넘지 않는다.
 
     일시는 날짜만 고치고 시각과 시간대는 그대로 둔다.
     """
     if isinstance(value, bool):
         return st.checkbox(label, value, key=key)
-    if isinstance(value, str):
+    if field.endswith("_date"):
         day = st.date_input(label, date.fromisoformat(value[:10]), key=key)
         return day.isoformat() + value[10:]
+    if isinstance(value, str):
+        return st.text_input(label, value, key=key)
     top = 100 if field == "discount_pct" else None
     return st.number_input(
         label, min_value=0, max_value=top, value=value, step=1, key=key

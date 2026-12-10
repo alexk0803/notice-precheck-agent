@@ -1,0 +1,15 @@
+{
+  "model": "claude-sonnet-5-5",
+  "instruction_sha256": "483b86ea7af11aa52e5ef7a41d5b4ca830e7d946628e7f5deae5556c85bbfe70",
+  "text": "【ひまわり広場 ミニゲーム】\n開催期間：8/6(金)18:00～8/8(日)23:59\n参加条件：ランク5以上の方\n期間中は「ひまわりセール」で「ミニゲームチケット」が20%OFF！",
+  "response": {
+    "conditions": [
+      {
+        "target": "ミニゲーム",
+        "condition": "ランク5以上",
+        "evidence": "参加条件：ランク5以上の方"
+      }
+    ]
+  },
+  "total_tokens": 964
+}
