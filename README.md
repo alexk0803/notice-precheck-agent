@@ -4,7 +4,7 @@
 
 > 고객에게 나가는 공지, 응모 폼, PUSH를 이벤트 설정과 서로 대조해서, 어긋나면 게시 전에 멈추는 에이전트
 
-**데모 주소.** https://notice-precheck-agent-d2bj4777yybz5gjt5yyzws.streamlit.app/ 로그인 없이 열리고, 샘플 묶음과 저장된 응답으로 접수, 리포트, 재검사, 차단 해제를 해 볼 수 있다.
+**데모 주소.** https://notice-precheck-agent-d2bj4777yybz5gjt5yyzws.streamlit.app/ 로그인 없이 열리고, 샘플 묶음과 저장된 응답으로 접수, 리포트, 재검사, 차단 해제를 해 볼 수 있다. 문구를 고쳐 다시 검수하면 Groq를 실제로 부른다(접속마다 5번).
 
 ## 계획 요약
 
