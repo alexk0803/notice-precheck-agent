@@ -89,7 +89,6 @@ def card(bundle, number):
             "<p>시작 시각을 기록하고 아래 자료에서 서로 맞지 않는 값이 있는지 확인해 주세요."
             " 끝난 시각과 어긋난 문서·항목·값을 답변 시트에 적어 주세요.</p>"
         ),
-        f"<h2>{html.escape(bundle['event_name'])}</h2>",
     ]
     for key, label in DOCS.items():
         item = bundle.get("wording", {}).get(key)

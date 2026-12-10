@@ -151,7 +151,7 @@ def test_card_does_not_include_answer_or_source_metadata():
 
     rendered = card(
         {
-            "event_name": "Visible event",
+            "event_name": "PRIVATE-EVENT-TITLE",
             "wording": {"notice": {"ko": "Public notice"}},
             "event_settings": {"sale": {"discount_pct": 20}},
             "source": "PRIVATE-SOURCE",
@@ -160,7 +160,7 @@ def test_card_does_not_include_answer_or_source_metadata():
         },
         1,
     )
-    assert "Visible event" in rendered
+    assert "PRIVATE-EVENT-TITLE" not in rendered
     assert "PRIVATE-SOURCE" not in rendered
     assert "PRIVATE-ANSWER" not in rendered
     assert "fabricated" not in rendered
