@@ -7,7 +7,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
 
-from agent import discount, period, price, rarity, recipe, replica, weekday
+from agent import discount, period, price, rarity, recipe, replica, unlock, weekday
 from agent.llm import LlmClient
 from agent.report import LlmUsage, Report, verdict_of
 
@@ -23,6 +23,7 @@ CHECKS = (
     period.check_period,
     recipe.check_recipe_no,
     rarity.check_rarity,
+    unlock.check_unlock,
 )
 
 # 검사마다 대조하는 쌍의 모양. 모양은 ref에서 대상을 뺀 {(문서, 항목), (문서, 항목)}이다.
@@ -61,6 +62,9 @@ COVERAGE: dict[str, frozenset[frozenset[tuple[str, str]]]] = {
     ),
     rarity.CHECK: frozenset(
         frozenset({(doc, "rarity"), ("item_info", "rarity")}) for doc in weekday.DOCS
+    ),
+    unlock.CHECK: frozenset(
+        {frozenset({("notice", unlock.CHECK), ("event_settings", unlock.CHECK)})}
     ),
 }
 

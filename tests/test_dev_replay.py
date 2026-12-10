@@ -8,13 +8,44 @@ import json
 import pytest
 from coverage_gap import uncovered
 
-from agent import load_bundle
+from agent import check_bundle, load_bundle
+from agent.llm import PROVIDERS, LlmClient
 from agent.wording import original_lang
 from tools.verify import KNOWN_GAPS_PATH, bundle_paths, load_known_gaps, score_path
 
 DEV_BUNDLES = [path for folder, path in bundle_paths() if folder == "dev"]
 # 저장된 실제 응답으로는 아직 기준대로가 아닌 묶음과 그 이유. 고치면 strict xfail이 알린다
 KNOWN_GAPS = load_known_gaps()
+
+
+class AskedFor(LlmClient):
+    """저장된 응답만 재생하면서, 검사가 찾은 응답 파일 이름을 모은다."""
+
+    def __init__(self, responses_dir, provider):
+        super().__init__(
+            "recorded", responses_dir, False, provider, PROVIDERS[provider]
+        )
+        self.asked = set()
+
+    def _replay(self, instruction, text):
+        self.asked.add(self._path(instruction, text).stem)
+        return super()._replay(instruction, text)
+
+
+def test_every_saved_response_is_one_the_checks_ask_for():
+    """저장된 응답(개발용, 재현)은 모두 지금 검사가 모델마다 묻는 (지시문, 문구)의 응답이다.
+
+    지시문을 바꾸고 옛 응답을 지우지 않았거나, 쓰지 않는 응답을 올렸으면 실패한다.
+    """
+    asked, saved = set(), set()
+    for folder, path in bundle_paths():
+        responses = path.parent / "responses"
+        saved |= {f"{folder}/{p.stem}" for p in responses.glob("*.json")}
+        for provider in PROVIDERS:
+            llm = AskedFor(responses, provider)
+            check_bundle(load_bundle(path), llm)
+            asked |= {f"{folder}/{key}" for key in llm.asked}
+    assert saved <= asked
 
 
 def test_known_gaps_name_dev_bundles():

@@ -59,9 +59,10 @@ def test_replay_scores_every_dev_bundle_like_dev_replay(tmp_path):
     assert len(rows) == 3 * len(cm.dev_paths())
     assert not any(r["bundle_id"].startswith("holdout") for r in rows)
     stats = stats_of(tmp_path)["groq"]
-    # LLM을 부르는 묶음은 반복마다 한 번씩 부른다
-    llm_bundles = {r["bundle_id"] for r in rows if r["llm_calls"]}
-    assert stats["complete"] and stats["calls"] == 3 * len(llm_bundles)
+    # LLM을 부르는 묶음은 반복마다 LLM 검사 수만큼 부른다
+    calls = {r["bundle_id"]: r["llm_calls"] for r in rows if r["llm_calls"]}
+    llm_bundles = set(calls)
+    assert stats["complete"] and stats["calls"] == 3 * sum(calls.values())
     # 통과는 tests/test_dev_replay.py와 같다. 알려진 틈만 빼고 모두 통과한다
     assert set(stats["all_pass"]) == llm_bundles - set(load_known_gaps())
     assert sum(stats["failures"].values()) == 0
@@ -122,7 +123,8 @@ def test_failed_calls_are_classed_and_keep_groq(groq_replay, monkeypatch):
         if not r["llm_calls"]:
             assert r["verdict"] == groq[r["bundle_id"], r["repeat"]]["verdict"]
     verdicts = cm.judge(stats_of(groq_replay))
-    assert verdicts["haiku"]["no_failed_calls"] == (False, f"{len(called)}건")
+    failed = sum(r["llm_calls"] for r in called)
+    assert verdicts["haiku"]["no_failed_calls"] == (False, f"{failed}건")
     assert cm.recommend(verdicts)[0] == "groq"
 
 

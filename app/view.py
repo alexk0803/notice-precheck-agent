@@ -86,6 +86,7 @@ CHECK_LABEL = {
     "period": "기간",
     "recipe_no": "레시피 번호",
     "rarity": "레어도",
+    "unlock_condition": "해금 조건",
 }
 METHOD_LABEL = {"code": "코드로 판정", "llm": "LLM이 뽑고 코드가 대조"}
 LANG_LABEL = {"ja": "일본어", "ko": "한국어"}
@@ -120,6 +121,7 @@ SETTING_FIELDS = {
     "replica_eligible": ("items", "replica_allowed", "레플리카 허용"),
     "start_date": ("period", "start", "시작 날짜"),
     "end_date": ("period", "end", "끝 날짜"),
+    "unlock_condition": ("unlock_conditions", "condition", "해금 조건"),
 }
 # 설정과 아이템 정보 안의 경로(event_settings.sales[0].discount_pct, item_info[0].list_price)에 나오는 칸 이름
 PATH_LABEL = {
@@ -131,6 +133,7 @@ PATH_LABEL = {
     "sales": "판매",
     "prices": "가격",
     "unlock_conditions": "해금 조건",
+    "condition": "조건",
     "schedule": "일정",
     "missions": "미션",
     "items": "아이템",
@@ -196,10 +199,12 @@ def setting_rows(settings: dict, table: str) -> list[dict]:
 
 
 def setting_row_name(bundle: dict, row: dict) -> str:
-    """설정 줄의 이름. 판매는 "아이템 / 세일", 아이템 줄은 아이템 정보의 이름이고 없으면 item_id,
-    기간은 "기간"이다."""
+    """설정 줄의 이름. 판매는 "아이템 / 세일", 해금 조건은 그 대상, 아이템 줄은 아이템 정보의 이름이고
+    없으면 item_id, 기간은 "기간"이다."""
     if "sale_type" in row:
         return f"{row['target']} / {row['sale_type']}"
+    if "target" in row:
+        return row["target"]
     if "item_id" not in row:
         return "기간"
     names = {item["item_id"]: item["name"] for item in bundle.get("item_info", [])}
