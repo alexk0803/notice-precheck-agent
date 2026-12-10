@@ -1,0 +1,12 @@
+{
+  "about": "샘플 목록에 기준 답안 판정이 붙고, 접수의 접힌 아이템 정보 칸을 펴면 검사가 대조하는 기준 값이 읽기 전용으로 나온다",
+  "mode": "recorded",
+  "steps": [
+    ["pick", "dev-mock-r07-replica"],
+    ["expect", "(dev-mock-r07-replica) · 기준: 차단 · 레플리카"],
+    ["click_text", "아이템 정보 1개"],
+    ["expect", "しずくの和傘 (item-30988) · 레플리카 불가"],
+    ["expect", "여기서는 고칠 수 없어요"],
+    ["shoot", "1-item-info-open"]
+  ]
+}

@@ -6,6 +6,7 @@
     ["pick", "dev-sale-popeye"],
     ["check"],
     ["expect", "차단 · 치명적 0 · 경고 0 · 확인 불가 1"],
+    ["expect", "LLM 호출 1회 · 토큰 0"],
     ["shoot", "1-discount-unverifiable"],
     ["pick", "dev-weekday-model-boshu"],
     ["check"],

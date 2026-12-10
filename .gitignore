@@ -27,3 +27,6 @@ desktop.ini
 
 # 검증 스킬(.claude/skills/verify-precheck)이 띄운 앱의 상태와 증거
 .verify/
+
+# 노트북 로컬 실행 기록
+.ipynb_checkpoints/

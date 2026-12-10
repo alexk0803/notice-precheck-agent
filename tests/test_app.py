@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from app.view import FIELD_LABEL
+from agent.check import COVERAGE
+from app.view import FIELD_LABEL, SETTING_FIELDS, expected_line, load_expected
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "app" / "streamlit_app.py"
@@ -80,6 +81,30 @@ def test_weekday_fixed_in_notice_is_releasable(recorded):
     assert verdict.value == "차단 → 출고 가능"
 
 
+@pytest.mark.parametrize(
+    ("bundle_id", "line"),
+    [
+        ("dev-ko-winter-sale", "기준: 차단 · 할인율 · 요일"),
+        ("dev-ko-winter-sale-fixed", "기준: 출고 가능"),
+        ("dev-sale-no-rate", "기준: 확인 불가"),
+        ("dev-mock-r05-recipe", "기준: 출고 가능 · 경고 레시피 번호"),
+        ("dev-mock-r11-tag", "기준: 차단 · 태그"),
+    ],
+)
+def test_expected_line_names_verdict_and_checks(bundle_id, line):
+    expected = load_expected(ROOT / "goldset" / "dev")
+    assert expected_line(expected[bundle_id]) == line
+
+
+def test_cost_line_marks_recorded_replay(recorded):
+    at = check(open_sample("dev-sale-popeye"))
+    [line] = [c for c in captions(at) if "검수 시간" in c]
+    assert re.fullmatch(
+        r"저장된 응답 재생 · 검수 시간 \d+\.\d\d초 · LLM 호출 1회 · 토큰 [1-9][\d,]*",
+        line,
+    )
+
+
 def test_fake_failure_blocks_with_unverifiable_card(monkeypatch):
     monkeypatch.setenv("LLM_MODE", "fake")
     at = open_sample("dev-sale-popeye")
@@ -87,9 +112,40 @@ def test_fake_failure_blocks_with_unverifiable_card(monkeypatch):
     check(at)
     [verdict] = at.error
     assert "확인 불가 1" in verdict.value
+    # 재생이 아니면 재생 표시가 없다
+    [line] = [c for c in captions(at) if "검수 시간" in c]
+    assert line.startswith("검수 시간 ") and line.endswith("LLM 호출 1회 · 토큰 0")
     assert "[확인 불가]" in badges(at)
     # 어느 판매인지 정할 수 없는 쪽은 마크다운 기울임(*)이 되지 않게 ?로 쓴다
     assert "공지 · ?/? · 할인율" in captions(at)
+
+
+@pytest.mark.parametrize(
+    ("provider", "model", "quote"),
+    [
+        (None, "openai/gpt-oss-120b", "「わんわんポップアイ」が30%OFF！"),
+        (
+            "claude",
+            "claude-sonnet-5-5",
+            "「あなただけのセール」で「わんわんポップアイ」が30%OFF！",
+        ),
+    ],
+)
+def test_demo_replays_groq_by_default_and_claude_as_backup(
+    monkeypatch, provider, model, quote
+):
+    """Secrets 없는 데모는 Groq 응답을, LLM_PROVIDER=claude면 Sonnet 응답을 실제 호출 없이 재생한다."""
+    for name in ("LLM_MODE", "LLM_PROVIDER"):
+        monkeypatch.delenv(name, raising=False)
+    if provider:
+        monkeypatch.setenv("LLM_PROVIDER", provider)
+    at = check(open_sample("dev-sale-popeye"))
+    assert f":blue-badge[저장된 응답 · {model}]" in badges(at)
+    [verdict] = at.error
+    assert verdict.value == "차단 · 치명적 1 · 경고 0 · 확인 불가 0"
+    assert quote in [t.value for t in at.text]
+    [line] = [c for c in captions(at) if "검수 시간" in c]
+    assert line.startswith("저장된 응답 재생 · ") and "LLM 호출 1회 · " in line
 
 
 def test_changing_sample_clears_report(recorded):
@@ -103,7 +159,7 @@ def test_changing_sample_clears_report(recorded):
 def test_korean_weekday_fixed_in_notice_is_releasable(recorded):
     at = open_sample("dev-ko-weekday")
     assert (
-        "[한국어] 겨울 사진 공모전 (dev-ko-weekday)"
+        "[한국어] 겨울 사진 공모전 (dev-ko-weekday) · 기준: 차단 · 요일"
         in at.selectbox(key="sample").options
     )
     assert not [c for c in captions(at) if c.startswith("번역:")]
@@ -121,10 +177,92 @@ def test_korean_weekday_fixed_in_notice_is_releasable(recorded):
     assert verdict.value == "차단 → 출고 가능"
 
 
+@pytest.mark.parametrize(
+    ("bundle_id", "label", "values", "caption", "positions"),
+    [
+        (
+            "dev-mock-r04-price",
+            "**정가**",
+            {"1500", "300"},
+            "아이템 정보 · こもれびハンモック · 정가",
+            {"설정 › 가격 1 › 가격", "아이템 정보 1 › 정가"},
+        ),
+        (
+            "dev-mock-r07-replica",
+            "**레플리카**",
+            {"가능", "불가"},
+            "아이템 정보 · しずくの和傘 · 레플리카",
+            {"설정 › 아이템 1 › 레플리카 허용", "아이템 정보 1 › 레플리카"},
+        ),
+    ],
+    ids=["price", "replica"],
+)
+def test_item_info_incident_shows_critical_card(
+    recorded, bundle_id, label, values, caption, positions
+):
+    at = check(open_sample(bundle_id))
+    [verdict] = at.error
+    assert verdict.value.startswith("차단 · 치명적 1")
+    assert label in badges(at)
+    assert values <= shown_values(at)
+    assert caption in captions(at)
+    # 두 쪽 모두 묶음 안의 원본 자리를 적는다
+    assert positions <= {t.value for t in at.text}
+
+
+def test_price_setting_fixed_in_intake_is_releasable(recorded):
+    at = check(open_sample("dev-mock-r04-price"))
+    assert at.error
+    assert "기준: 차단 · 정가" in captions(at)
+    [price] = [n for n in at.number_input if n.label == "こもれびハンモック 판매가"]
+    assert price.value == 1500
+    price.set_value(300).run()
+    check(at)
+    [verdict] = at.success
+    assert verdict.value == "차단 → 출고 가능"
+    # 기준 답안은 고치기 전 샘플의 답이라고 밝힌다
+    assert "기준: 차단 · 정가 (고치기 전 샘플의 답이에요)" in captions(at)
+
+
+def test_replica_setting_fixed_in_intake_is_releasable(recorded):
+    at = check(open_sample("dev-mock-r07-replica"))
+    assert at.error
+    [allowed] = [c for c in at.checkbox if c.label == "しずくの和傘 레플리카 허용"]
+    assert allowed.value is True
+    allowed.uncheck().run()
+    check(at)
+    [verdict] = at.success
+    assert verdict.value == "차단 → 출고 가능"
+
+
+def test_item_info_shown_read_only_in_intake(recorded):
+    at = open_sample("dev-mock-r07-replica")
+    [info] = [e for e in at.expander if e.label == "아이템 정보 1개"]
+    assert [t.value for t in info.text] == ["しずくの和傘 (item-30988) · 레플리카 불가"]
+    # 읽기 전용이라 칸 안에 입력 위젯이 없다
+    assert not info.text_input and not info.number_input and not info.checkbox
+
+
+def test_every_checked_setting_has_an_intake_control():
+    """검사가 대조하는 설정 항목마다 접수에 고칠 칸이 있다.
+
+    없으면 그 카드에서 "설정을 고친다"를 골라도 고칠 곳이 없다. 새 검사가 설정 항목을
+    대조하면 SETTING_FIELDS에 칸을 더할 때까지 이 시험이 실패한다.
+    """
+    checked = {
+        field
+        for shapes in COVERAGE.values()
+        for shape in shapes
+        for doc, field in shape
+        if doc == "event_settings"
+    }
+    assert checked == set(SETTING_FIELDS)
+
+
 def test_japanese_sample_shows_translation_and_language(recorded):
     at = open_sample("dev-sale-popeye")
     assert (
-        "[일본어] あなただけのセール (dev-sale-popeye)"
+        "[일본어] あなただけのセール (dev-sale-popeye) · 기준: 차단 · 할인율"
         in at.selectbox(key="sample").options
     )
     assert any(c.startswith("번역: 「당신만을 위한 세일」") for c in captions(at))

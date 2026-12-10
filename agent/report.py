@@ -12,7 +12,7 @@ Stage = Literal["call", "extract", "compare"]
 
 @dataclass(frozen=True)
 class Side:
-    """대조한 한쪽. ref는 문서[대상].항목, quote는 문구면 원문 부분, 설정이면 설정 안의 경로다."""
+    """대조한 한쪽. ref는 문서[대상].항목, quote는 문구면 원문 부분, 설정과 아이템 정보면 그 안의 경로다."""
 
     ref: str
     value: str | int | None
@@ -38,6 +38,8 @@ class LlmUsage:
     model: str
     calls: int
     total_tokens: int
+    # 저장된 응답을 재생하지 않고 부른 수. recorded_or_live에서 재생과 실제 호출을 가른다
+    live_calls: int = 0
 
 
 @dataclass(frozen=True)

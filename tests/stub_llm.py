@@ -1,5 +1,9 @@
 """시험에서 check_bundle에 넘기는 가짜 LLM."""
 
+import json
+
+from agent import llm
+
 
 class StubLlm:
     """정해 둔 응답을 돌려준다. 예외를 넣으면 그것을 올리고, None이면 불리는 것 자체를 실패로 본다."""
@@ -10,6 +14,7 @@ class StubLlm:
     def __init__(self, reply=None):
         self.reply = reply
         self.calls = 0
+        self.live_calls = 0
         self.total_tokens = 0
 
     def extract(self, instruction, text):
@@ -59,9 +64,92 @@ def bundle(notice, sales=(), period=None, lang=None, **docs):
     return made
 
 
+def item_bundle(item_info, prices=(), items=(), sales=()):
+    """설정과 아이템 정보를 대조하는 시험용 묶음. prices는 (item_id, 판매가), items는 (item_id, 레플리카 허용)의 목록이다."""
+    made = bundle("新アイテム登場", sales=sales)
+    if prices:
+        made["event_settings"]["prices"] = [
+            {"item_id": item_id, "price": price} for item_id, price in prices
+        ]
+    if items:
+        made["event_settings"]["items"] = [
+            {"item_id": item_id, "replica_allowed": allowed}
+            for item_id, allowed in items
+        ]
+    made["item_info"] = list(item_info)
+    return made
+
+
 def findings_of(report, check):
     return [f for f in report.findings if f.check == check]
 
 
 def pair(finding):
     return {(side.ref, side.value) for side in finding.sides}
+
+
+def groq_body(claims, tokens=321) -> dict:
+    """Groq가 200으로 돌려주는 본문. 답은 {"claims": claims}다."""
+    content = json.dumps({"claims": claims}, ensure_ascii=False)
+    return {
+        "choices": [{"message": {"content": content}}],
+        "usage": {"total_tokens": tokens},
+    }
+
+
+class FakeGroq:
+    """agent.llm.post_json 자리에 끼우는 가짜 Groq. 네트워크로 나가지 않는다.
+
+    steps는 (상태, 헤더, 본문)의 목록이다. 차례대로 내고, 마지막 것은 계속 반복한다.
+    """
+
+    def __init__(self, *steps):
+        self.steps = list(steps)
+        self.requests = []
+
+    def __call__(self, url, headers, body, timeout):
+        self.requests.append(body)
+        return self.steps.pop(0) if len(self.steps) > 1 else self.steps[0]
+
+
+def install_fake_groq(monkeypatch, *steps) -> FakeGroq:
+    """실제 Groq 대신 FakeGroq가 답하게 한다. 진짜 연결은 시험을 실패시킨다."""
+
+    def no_network(*args, **kwargs):
+        raise AssertionError("시험에서 네트워크로 나가면 안 된다")
+
+    fake = FakeGroq(*steps)
+    monkeypatch.setattr(llm, "post_json", fake)
+    monkeypatch.setattr(llm.urllib.request, "urlopen", no_network)
+    monkeypatch.setattr(llm.time, "sleep", lambda seconds: None)
+    monkeypatch.setenv("GROQ_API_KEY", "fake-key-for-tests")
+    return fake
+
+
+class FakeClaude:
+    """agent.llm.claude_reply 자리에 끼우는 가짜 Claude. claude CLI를 띄우지 않는다.
+
+    replies는 답 문자열의 목록이다. 차례대로 내고, 마지막 것은 계속 반복한다. 부를 때마다 (모델, 문구)를 남긴다.
+    """
+
+    def __init__(self, *replies, tokens=1234):
+        self.replies = list(replies)
+        self.tokens = tokens
+        self.requests = []
+
+    def __call__(self, model, instruction, text):
+        self.requests.append((model, text))
+        reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
+        return reply, self.tokens
+
+
+def claude_answer(claims) -> str:
+    """Claude가 내는 답 문자열. 답은 {"claims": claims}다."""
+    return json.dumps({"claims": claims}, ensure_ascii=False)
+
+
+def install_fake_claude(monkeypatch, *replies, tokens=1234) -> FakeClaude:
+    """기본 공급자(claude)를 FakeClaude가 답하게 한다. CLI를 다루는 시험은 tests/test_claude_cli.py에 있다."""
+    fake = FakeClaude(*replies, tokens=tokens)
+    monkeypatch.setattr(llm, "claude_reply", fake)
+    return fake

@@ -1,0 +1,16 @@
+{
+  "model": "claude-sonnet-5-5",
+  "instruction_sha256": "b5c6ca60e3c46169359cbde3b21287a16ce5d5401df90d0c479fd8c2e8f8638e",
+  "text": "「ハロウィンセール」開催中！\n対象は「かぼちゃランタン」です。\n今だけ15%OFFでお買い求めいただけます。",
+  "response": {
+    "claims": [
+      {
+        "target": "かぼちゃランタン",
+        "sale_type": "ハロウィンセール",
+        "discount_pct": 15,
+        "evidence": "今だけ15%OFFでお買い求めいただけます。"
+      }
+    ]
+  },
+  "total_tokens": 960
+}
