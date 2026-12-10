@@ -432,4 +432,89 @@ def test_name_with_kind_stays_unlinked_without_one_configured_bracketed_name(
     )
     findings = findings_of(report, "discount")
     assert {f.status for f in findings} == {"unverifiable"}
-    assert "설정에 같은 판매 조건이 없음" in {f.reason for f in findings}
+    assert any(f.reason.startswith("설정에 같은 판매 조건이 없음") for f in findings)
+
+
+POPEYE_SALE_NAME, POPEYE_ITEM, _ = POPEYE_SALE
+EDITED_ITEM = "わんわんポップイ"
+EDITED_NOTICE = f"「{POPEYE_SALE_NAME}」で「{EDITED_ITEM}」が10%OFF！"
+
+
+def test_one_letter_edited_item_names_the_closest_settings_sale():
+    report = check_bundle(
+        bundle(EDITED_NOTICE, [POPEYE_SALE]),
+        StubLlm({"claims": [claim(POPEYE_SALE_NAME, EDITED_ITEM, 10, "10%OFF")]}),
+    )
+    assert report.verdict == "blocked"
+    [finding] = findings_of(report, "discount")
+    assert (finding.status, finding.stage) == ("unverifiable", "compare")
+    assert finding.reason.startswith("설정에 같은 판매 조건이 없음")
+    assert f"아이템 「{POPEYE_ITEM}」" in finding.reason
+    assert f"세일 「{POPEYE_SALE_NAME}」" in finding.reason
+
+
+def test_new_item_in_the_same_sale_gets_no_closest_settings_sale():
+    # 세일 이름이 같아도 아이템이 다르면 오타가 아니라 설정에 없는 판매다
+    notice = f"「{POPEYE_SALE_NAME}」で「帽子」が10%OFF！"
+    report = check_bundle(
+        bundle(notice, [POPEYE_SALE]),
+        StubLlm({"claims": [claim(POPEYE_SALE_NAME, "帽子", 10, "10%OFF")]}),
+    )
+    [finding] = findings_of(report, "discount")
+    assert finding.reason == "설정에 같은 판매 조건이 없음"
+
+
+def test_same_item_under_another_sale_name_names_the_settings_sale():
+    sale = "期間限定スペシャルキャンペーン"
+    notice = f"「{sale}」で「{POPEYE_ITEM}」が10%OFF！"
+    report = check_bundle(
+        bundle(notice, [POPEYE_SALE]),
+        StubLlm({"claims": [claim(sale, POPEYE_ITEM, 10, "10%OFF")]}),
+    )
+    [finding] = [
+        f
+        for f in findings_of(report, "discount")
+        if f.reason.startswith("설정에 같은 판매 조건이 없음")
+    ]
+    assert finding.status == "unverifiable"
+    assert f"세일 「{POPEYE_SALE_NAME}」" in finding.reason
+
+
+def test_settings_sale_matched_elsewhere_is_not_offered_as_closest():
+    notice = (
+        f"「{POPEYE_SALE_NAME}」で「{POPEYE_ITEM}」が10%OFF！"
+        f"「{EDITED_ITEM}」も10%OFF！"
+    )
+    report = check_bundle(
+        bundle(notice, [POPEYE_SALE]),
+        StubLlm(
+            {
+                "claims": [
+                    claim(
+                        POPEYE_SALE_NAME, POPEYE_ITEM, 10, f"「{POPEYE_ITEM}」が10%OFF"
+                    ),
+                    claim(
+                        POPEYE_SALE_NAME, EDITED_ITEM, 10, f"「{EDITED_ITEM}」も10%OFF"
+                    ),
+                ]
+            }
+        ),
+    )
+    reasons = {f.status: f.reason for f in findings_of(report, "discount")}
+    assert reasons == {
+        "match": "공지와 설정의 할인율이 같음",
+        "unverifiable": "설정에 같은 판매 조건이 없음",
+    }
+
+
+def test_settings_name_missing_from_edited_notice_is_named():
+    report = check_bundle(
+        bundle(EDITED_NOTICE, [POPEYE_SALE]),
+        StubLlm({"claims": [claim(POPEYE_SALE_NAME, POPEYE_ITEM, 10, "10%OFF")]}),
+    )
+    assert report.verdict == "blocked"
+    [finding] = findings_of(report, "discount")
+    assert (finding.status, finding.stage) == ("unverifiable", "extract")
+    assert finding.reason.startswith("세일 이름이나 아이템이 공지 원문에 없음")
+    assert f"아이템 「{POPEYE_ITEM}」" in finding.reason
+    assert POPEYE_SALE_NAME not in finding.reason
