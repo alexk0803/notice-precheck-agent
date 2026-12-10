@@ -43,6 +43,8 @@ REPORT_VERDICT = (
 )
 # 앱이 스크립트를 다시 도는 동안에만 상태 표시가 나온다
 APP_IDLE = "!document.querySelector('[data-testid=stStatusWidget]')"
+# 앱이 예외를 내면 Streamlit이 그 자리에 오류 상자를 그리고, 그 앞까지 그린 화면은 그대로 둔다
+ERROR_BOX = "document.querySelector('[data-testid=stException]')?.innerText"
 # 화면의 글자와, innerText에 잡히지 않는 입력 칸 값(고른 샘플, 문구, 설정 값, 사유와 담당자).
 # 체크 상자는 켜졌으면 true다
 PAGE_TEXT = (
@@ -301,6 +303,10 @@ async def shoot(cdp: Cdp, path: Path):
     print(f"  저장: {path}")
 
 
+class ErrorBox(Exception):
+    """화면에 오류 상자가 떴다. 기다리던 글자가 다 나와도 그 장면은 실패다."""
+
+
 async def run_scene(cdp: Cdp, app_url: str, name: str, out_dir: Path):
     stem = Path(name).stem
     print(stem)
@@ -312,7 +318,9 @@ async def run_scene(cdp: Cdp, app_url: str, name: str, out_dir: Path):
                 await shoot(cdp, out_dir / f"{stem}-{args[0]}.png")
             else:
                 await STEPS[action](cdp, *args)
-    except (LookupError, TimeoutError):
+            if error := await cdp.js(ERROR_BOX):
+                raise ErrorBox(f"{action} 뒤 화면에 오류 상자: {error.splitlines()[0]}")
+    except (LookupError, TimeoutError, ErrorBox):
         # 어디서 멈췄는지 보도록 그때 화면을 남긴다
         await shoot(cdp, out_dir / f"{stem}-error.png")
         raise
@@ -350,7 +358,7 @@ async def shoot_scenes(
             for name in scenes:
                 try:
                     await run_scene(cdp, app_url, name, out_dir)
-                except (LookupError, TimeoutError) as error:
+                except (LookupError, TimeoutError, ErrorBox) as error:
                     print(f"  실패: {error}")
                     failures.append(f"{Path(name).stem}: {error}")
         finally:
