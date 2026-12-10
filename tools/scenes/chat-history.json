@@ -1,0 +1,23 @@
+{
+  "about": "검수 봇 대화: 접수 말풍선과 봇 말, 카드의 고칠 곳, 다시 검수하면 지난 검수가 접히고 지금 판정이 맨 위에 남음",
+  "mode": "recorded",
+  "steps": [
+    ["pick", "dev-sale-popeye"],
+    ["check"],
+    ["expect", "「あなただけのセール」 묶음을 접수했어요."],
+    ["expect", "이대로 내보내면 안 되는 곳이 1군데예요."],
+    ["expect", "가운데 틀린 쪽이에요. 어느 쪽이 맞는지는 담당자가 골라 주세요."],
+    ["shoot", "1-first-round"],
+    ["click_text", "설정을 고친다"],
+    ["set_discount", "わんわんポップアイ", 30],
+    ["check"],
+    ["expect", "차단 → 출고 가능"],
+    ["expect", "앞서 막았던 곳이 이제 모두 맞아요."],
+    ["expect", "지난 검수 1회 보기"],
+    ["shoot", "2-folded"],
+    ["click_text", "지난 검수 1회 보기"],
+    ["expect", "할인율 · 30% ≠ 10%"],
+    ["expect", "· 설정을 고친다"],
+    ["shoot", "3-fold-open"]
+  ]
+}

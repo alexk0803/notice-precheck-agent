@@ -3,12 +3,14 @@
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 # streamlit run은 app/만 경로에 넣으므로 저장소 맨 위를 더해 agent와 app을 불러온다
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import streamlit as st
 
+from agent import Report
 from agent.wording import original_lang, original_text
 from app.handling import Decision, Release, bundle_state, finding_key
 from app.limits import (
@@ -32,20 +34,26 @@ from app.view import (
     STATUS_COLOR,
     STATUS_LABEL,
     WORDING_DOCS,
+    bot_line,
+    brief_line,
     cards,
     edited_bundle,
     expected_line,
     first_sample_index,
+    fix_line,
     flow_line,
+    handled_lines,
     headline,
     item_line,
     load_expected,
     load_samples,
     period_text,
     quote_text,
+    received_line,
     sample_label,
     setting_row_name,
     side_source,
+    target_line,
     usage_line,
     value_text,
 )
@@ -55,6 +63,19 @@ SAMPLE_DIR = Path(__file__).resolve().parent.parent / "goldset" / "dev"
 RESPONSES_DIR = SAMPLE_DIR / "responses"
 KST = timezone(timedelta(hours=9), "KST")
 STATE_ALERT = {"blocked": st.error, "releasable": st.success, "unblocked": st.info}
+USER_AVATAR = ":material/person:"
+BOT_AVATAR = ":material/fact_check:"
+
+
+class Round(NamedTuple):
+    """지난 검수 한 번. 그 리포트와 담당자가 거기에 한 처리를 함께 접어 둔다.
+
+    이전 판정은 바로 앞 차례의 리포트 판정이다. 샘플을 바꾸면 차례를 모두 비운다.
+    """
+
+    report: Report
+    decisions: dict
+    release: Release | None
 
 
 def forget_handling():
@@ -67,6 +88,7 @@ def forget_handling():
 def forget_report():
     st.session_state.pop("report", None)
     st.session_state.pop("previous_verdict", None)
+    st.session_state.rounds = []
     forget_handling()
 
 
@@ -208,15 +230,12 @@ def show_handling(finding):
     st.text_input(
         "기각 사유", key=f"{card}:reason", placeholder="오탐으로 기각할 때 적어요"
     )
-    target = (
-        f"{CHECK_LABEL.get(finding.check, finding.check)} · {side_source(key[1][0])}"
-    )
     for column, choice in zip(st.columns(3), CHOICE_LABEL):
         column.button(
             CHOICE_LABEL[choice],
             key=f"{card}:{choice}",
             on_click=decide,
-            args=(key, card, target, choice),
+            args=(key, card, target_line(key), choice),
             width="stretch",
         )
     show_refusal(card)
@@ -227,6 +246,7 @@ def show_report(report, previous_verdict, expected: dict | None):
     # 칸 키(verdict, card-*, flow)는 style.css가 모양을 잡을 때 쓴다
     with st.container(key="verdict"):
         STATE_ALERT[state](headline(state, previous_verdict, report.findings))
+    st.markdown(bot_line(state, previous_verdict, report.findings))
     st.caption(usage_line(report))
     if expected:
         # 기준 답안은 고치기 전 샘플의 답이라, 고친 묶음이면 그렇다고 적는다
@@ -252,6 +272,8 @@ def show_report(report, previous_verdict, expected: dict | None):
                     if quote := quote_text(side):
                         st.text(quote)
             st.text(f"이유: {finding.reason}")
+            if finding.status != "unverifiable":
+                st.text(fix_line(finding))
             show_handling(finding)
 
     matches = [f for f in report.findings if f.status == "match"]
@@ -265,14 +287,39 @@ def show_report(report, previous_verdict, expected: dict | None):
                     f"{side_source(right.ref)} {value_text(right.ref, right.value)}"
                 )
 
+
+def show_release():
+    """봇의 말이 아니라 담당자가 하는 일이라 말풍선 밖, 리포트 바로 아래에 둔다."""
     # 담당자는 처리 버튼과 차단 해제가 기록에 남기는 이름이라 그 둘 가까이에 둔다
     st.text_input("담당자", "데모 담당자", key="who")
-    if state == "blocked":
+    if current_state() == "blocked":
         st.subheader("차단 해제", anchor=False)
         st.caption("누가, 언제, 어떤 사유로 풀었는지 처리 기록에 남아요.")
         st.text_input("해제 사유", key="release_reason")
         st.button("사유를 적고 해제", on_click=unblock)
         show_refusal("release")
+
+
+def show_rounds(event_name: str):
+    """지난 검수는 접어 두어 지금 판정이 늘 대화 맨 위에 온다. 판정 줄과 카드 한 줄씩, 그때 한 처리만 남긴다."""
+    if not (rounds := st.session_state.rounds):
+        return
+    with st.expander(f"지난 검수 {len(rounds)}회 보기"):
+        previous = None
+        for past in rounds:
+            with st.chat_message("user", avatar=USER_AVATAR):
+                st.text(received_line(event_name, again=previous is not None))
+            state = bundle_state(past.report, past.decisions, past.release)
+            findings = past.report.findings
+            with st.chat_message("assistant", avatar=BOT_AVATAR):
+                st.markdown(f"**{headline(state, previous, findings)}**")
+                for finding in cards(findings):
+                    st.markdown(brief_line(finding))
+            if lines := handled_lines(past.decisions, past.release):
+                with st.chat_message("user", avatar=USER_AVATAR):
+                    for line in lines:
+                        st.text(line)
+            previous = past.report.verdict
 
 
 def show_log():
@@ -293,6 +340,7 @@ st.markdown(
     f":gray-badge[샘플 데이터] :blue-badge[{MODE_LABEL[llm.mode]} · {llm.model}]"
 )
 st.session_state.setdefault("log", [])
+st.session_state.setdefault("rounds", [])
 if "decisions" not in st.session_state:
     forget_handling()
 
@@ -313,6 +361,14 @@ with check_tab:
                 st.error(refusal)
             else:
                 previous = st.session_state.get("report")
+                if previous:
+                    st.session_state.rounds.append(
+                        Round(
+                            previous,
+                            st.session_state.decisions,
+                            st.session_state.release,
+                        )
+                    )
                 st.session_state.previous_verdict = (
                     previous.verdict if previous else None
                 )
@@ -321,16 +377,24 @@ with check_tab:
                 forget_handling()
         show_calls_left(RESPONSES_DIR)
 
+    # 리포트는 검수 봇이 담당자에게 하는 말로 보인다. 담당자가 접수하면 봇이 판정과 고칠 곳을 답한다
     with report_column:
-        st.header("리포트", anchor=False)
+        st.header("검수 봇", anchor=False)
         if "report" in st.session_state:
             report = st.session_state.report
-            show_limit_notice(report)
-            show_report(
-                report,
-                st.session_state.previous_verdict,
-                expected.get(report.bundle_id),
-            )
+            event_name = samples[report.bundle_id]["event_name"]
+            show_rounds(event_name)
+            with st.chat_message("user", avatar=USER_AVATAR):
+                again = bool(st.session_state.rounds)
+                st.text(received_line(event_name, again))
+            with st.chat_message("assistant", avatar=BOT_AVATAR):
+                show_limit_notice(report)
+                show_report(
+                    report,
+                    st.session_state.previous_verdict,
+                    expected.get(report.bundle_id),
+                )
+            show_release()
         else:
             st.caption("샘플을 고르고 검수를 누르면 여기에 리포트가 나와요.")
         show_log()
