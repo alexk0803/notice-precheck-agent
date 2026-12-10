@@ -55,10 +55,11 @@
    고른 줄은 옅은 바탕과 굵은 이름. 이름 아래에 묶음 id(고정폭), 그 아래에 언어와 기준 답안 */
 /* 목록 높이는 화면에 맞춰서 바로 아래 검수 버튼이 첫 화면 안에 들게 한다.
    높이는 목록을 감싼 칸의 flex(0 0 420px)가 정해서 그 칸에 건다. 안쪽 목록의 420px가 그보다 줄지 못하게 막아서
-   최소 높이를 푼다. 폰 폭에서는 목록 아래로 리포트가 이어지므로, 검수를 누른 화면에 판정 줄까지 들게
-   목록을 두 줄 높이(11rem)로 낮춘다. 나머지 샘플은 목록 안에서 밀어 본다 */
+   최소 높이를 푼다. 화면이 낮으면 목록은 두 줄 높이(11rem)까지 줄어서, 탭과 주소 창을 뺀 노트북 화면에서도
+   버튼이 첫 화면에 남는다. 폰 폭에서는 목록 아래로 리포트가 이어지므로, 검수를 누른 화면에 판정 줄까지 들게
+   목록을 늘 두 줄 높이로 둔다. 나머지 샘플은 목록 안에서 밀어 본다 */
 [data-testid="stLayoutWrapper"]:has(> .st-key-queue) {
-  flex: 0 0 max(15rem, calc(100dvh - 21.625rem)) !important; min-height: 0 !important;
+  flex: 0 0 max(11rem, calc(100dvh - 21.625rem)) !important; min-height: 0 !important;
 }
 @media (max-width: 640px) {
   [data-testid="stLayoutWrapper"]:has(> .st-key-queue) { flex-basis: 11rem !important; }
