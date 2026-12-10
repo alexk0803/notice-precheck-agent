@@ -160,8 +160,10 @@ def intake(samples: dict[str, dict], expected: dict[str, dict]) -> dict:
                 height="content",
                 key=f"{bundle_id}:{doc}",
             )
-            # 원문이 한국어가 아니면 한국어 대역을 함께 보인다
-            if original_lang(bundle) != "ko":
+            # 원문이 한국어가 아니면 한국어 대역을 함께 보인다. 고친 문구와는 맞지 않아 숨긴다
+            if original_lang(bundle) != "ko" and wording[doc] == original_text(
+                bundle, doc
+            ):
                 translation = bundle["wording"][doc]["ko"]
                 st.caption("번역: " + translation.replace("\n", "  \n"))
 
