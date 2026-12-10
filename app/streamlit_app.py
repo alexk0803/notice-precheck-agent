@@ -354,12 +354,11 @@ def show_log():
 st.set_page_config(page_title="출고 전 검수", layout="wide")
 # 색과 글자 크기는 .streamlit/config.toml의 테마, 테마로 못 하는 것만 style.css에 둔다
 st.html(Path(__file__).with_name("style.css"))
-st.title("이벤트 공지 출고 전 검수", anchor=False)
-# 어느 호출 방식과 모델로 검수하는지 늘 보인다
+# 머리줄: 제목 옆에 샘플 데이터라는 것과 어느 호출 방식, 모델로 검수하는지 늘 보인다
 llm = demo_llm(RESPONSES_DIR)
-st.markdown(
-    f":gray-badge[샘플 데이터] :blue-badge[{MODE_LABEL[llm.mode]} · {llm.model}]"
-)
+with st.container(key="top", horizontal=True, vertical_alignment="bottom", gap="medium"):
+    st.title("이벤트 공지 출고 전 검수", anchor=False, width="content")
+    st.caption(f"샘플 데이터 · {MODE_LABEL[llm.mode]} · {llm.model}", width="content")
 st.session_state.setdefault("log", [])
 st.session_state.setdefault("rounds", [])
 if "decisions" not in st.session_state:
@@ -369,8 +368,9 @@ check_tab, comparison_tab = st.tabs(["검수", "비교표"])
 with check_tab:
     # 흐름 띠는 맨 위에 있지만 검수 버튼을 처리한 뒤에 그린다
     flow = st.container(key="flow")
-    # 접수는 왼쪽, 리포트는 오른쪽. 고치고 다시 검수하는 동안 리포트가 같은 화면에 남는다
-    intake_column, report_column = st.columns(2, gap="large")
+    # 접수는 좁은 왼쪽 단, 리포트는 넓은 오른쪽 단이고 사이에 가는 세로줄을 둔다.
+    # 고치고 다시 검수하는 동안 리포트가 같은 화면에 남는다
+    intake_column, report_column = st.columns([0.32, 0.68], gap="large", divider=True)
     with intake_column:
         st.header("접수", anchor=False)
         samples = st.cache_data(load_samples)(SAMPLE_DIR)

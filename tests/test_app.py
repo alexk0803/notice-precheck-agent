@@ -168,7 +168,7 @@ def test_cost_line_marks_recorded_replay(recorded):
 def test_fake_failure_blocks_with_unverifiable_card(monkeypatch):
     monkeypatch.setenv("LLM_MODE", "fake")
     at = open_sample("dev-sale-popeye")
-    assert "가짜 실패" in badges(at)
+    assert any("가짜 실패" in c for c in captions(at))
     check(at)
     [verdict] = at.error
     assert "확인 불가 1" in verdict.value
@@ -200,7 +200,7 @@ def test_demo_replays_groq_by_default_and_claude_as_backup(
     if provider:
         monkeypatch.setenv("LLM_PROVIDER", provider)
     at = check(open_sample("dev-sale-popeye"))
-    assert f":blue-badge[저장된 응답 · {model}]" in badges(at)
+    assert f"샘플 데이터 · 저장된 응답 · {model}" in captions(at)
     [verdict] = at.error
     assert verdict.value == "차단 · 치명적 1 · 경고 0 · 확인 불가 0"
     assert quote in [t.value for t in at.text]
@@ -213,7 +213,7 @@ def test_changing_sample_clears_report(recorded):
     assert at.error
     at.selectbox(key="sample").select("dev-sale-two-rates").run()
     assert not at.error and not at.success
-    assert "저장된 응답" in badges(at)
+    assert any("저장된 응답" in c for c in captions(at))
 
 
 def test_korean_weekday_fixed_in_notice_is_releasable(recorded):

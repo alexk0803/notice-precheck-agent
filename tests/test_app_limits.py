@@ -157,7 +157,7 @@ def demo(monkeypatch):
 def test_demo_replays_sample_and_calls_live_for_new_wording(demo):
     groq = demo((200, {}, groq_body([CLAIM_35])))
     at = check(open_sample("dev-sale-popeye"))
-    assert "저장된 응답, 없으면 실제 호출 · openai/gpt-oss-120b" in badges(at)
+    assert "샘플 데이터 · 저장된 응답, 없으면 실제 호출 · openai/gpt-oss-120b" in captions(at)
     assert reasons(at) == ["이유: 공지는 30%, 설정은 10%"]
     assert groq.requests == []
     assert calls_left(at) == f"{SESSION_LIVE_CALLS}/{SESSION_LIVE_CALLS}번"
@@ -215,7 +215,7 @@ def test_demo_backup_on_claude_replays_sonnet_and_calls_claude(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "claude")
     claude = install_fake_claude(monkeypatch, claude_answer([CLAIM_35]))
     at = check(open_sample("dev-sale-popeye"))
-    assert "저장된 응답, 없으면 실제 호출 · claude-sonnet-5-5" in badges(at)
+    assert "샘플 데이터 · 저장된 응답, 없으면 실제 호출 · claude-sonnet-5-5" in captions(at)
     assert reasons(at) == ["이유: 공지는 30%, 설정은 10%"]
     assert claude.requests == []
 

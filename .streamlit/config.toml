@@ -20,11 +20,13 @@ secondaryBackgroundColor = "#f6f8fa"
 textColor = "#1f2328"
 borderColor = "#d1d9e0"
 showWidgetBorder = true
-baseRadius = "6px"
-buttonRadius = "6px"
+# 교정지 스타일(#121): 상자 대신 가는 줄과 글자 위계로 짜서 모서리를 두지 않는다.
+# 제목은 머리줄 한 줄에 들어가게 작게, 칸 제목은 굵게. 가장 큰 글은 판정 줄이다(style.css)
+baseRadius = "0px"
+buttonRadius = "0px"
 baseFontSize = 16
-headingFontSizes = ["1.75rem", "1.25rem", "1rem"]
-headingFontWeights = [700, 600, 600]
+headingFontSizes = ["1.125rem", "1rem", "1rem"]
+headingFontWeights = [700, 700, 700]
 paddingTop = "1rem"
 paddingBottom = "3rem"
 # 배지 색. 글자 색은 배경 위에서 4.5:1을 넘는다
