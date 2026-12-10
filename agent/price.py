@@ -1,6 +1,6 @@
 """정가 검사. 설정의 판매가를 아이템 정보의 정가와 코드로 맞춰 본다. LLM은 쓰지 않는다."""
 
-from agent.discount import squash
+from agent.discount import clean, squash
 from agent.llm import LlmClient
 from agent.report import Finding, Side, mismatch_status
 
@@ -18,14 +18,15 @@ def check_price(bundle: dict, llm: LlmClient) -> list[Finding]:
     info = {
         item["item_id"]: (i, item) for i, item in enumerate(bundle.get("item_info", []))
     }
-    # 세일에 걸린 아이템의 판매가는 정가와 달라야 맞다. 할인가를 계산해 맞춰 보는 일은 뒤로 미룬다
-    on_sale = {squash(sale["target"]) for sale in settings.get("sales", [])}
+    # 세일에 걸린 아이템의 판매가는 정가와 달라야 맞다. 할인가를 계산해 맞춰 보는 일은 뒤로 미룬다.
+    # 이름은 할인 검사와 같이 「」를 벗겨 맞춘다
+    on_sale = {squash(clean(sale["target"])) for sale in settings.get("sales", [])}
     findings = []
     for index, row in enumerate(settings.get("prices", [])):
         position, item = info.get(row["item_id"], (None, {}))
         # 아이템 정보에 없는 아이템은 이름을 몰라 item_id를 대상 자리에 쓴다
         name = item.get("name", row["item_id"])
-        if squash(name) in on_sale:
+        if squash(clean(name)) in on_sale:
             continue
         price, list_price = row["price"], item.get("list_price")
         sides = (

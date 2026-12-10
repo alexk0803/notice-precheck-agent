@@ -59,9 +59,10 @@ def test_replay_scores_every_dev_bundle_like_dev_replay(tmp_path):
     assert len(rows) == 3 * len(cm.dev_paths())
     assert not any(r["bundle_id"].startswith("holdout") for r in rows)
     stats = stats_of(tmp_path)["groq"]
-    assert stats["complete"] and stats["calls"] == 3 * 18
-    # 통과는 tests/test_dev_replay.py와 같다. 알려진 틈만 빼고 모두 통과한다
+    # LLM을 부르는 묶음은 반복마다 한 번씩 부른다
     llm_bundles = {r["bundle_id"] for r in rows if r["llm_calls"]}
+    assert stats["complete"] and stats["calls"] == 3 * len(llm_bundles)
+    # 통과는 tests/test_dev_replay.py와 같다. 알려진 틈만 빼고 모두 통과한다
     assert set(stats["all_pass"]) == llm_bundles - set(load_known_gaps())
     assert sum(stats["failures"].values()) == 0
     # 12/10 Sonnet 실측의 호출당 토큰은 907~1,532다
@@ -88,10 +89,12 @@ def test_recommends_the_smallest_model_that_meets_every_criterion(groq_replay):
     write_rows(
         groq_replay, "opus", claude_copy(groq, "opus", fixes={"dev-mock-u03-max-rate"})
     )
-    verdicts = cm.judge(stats_of(groq_replay))
+    stats = stats_of(groq_replay)
+    verdicts = cm.judge(stats)
     assert not verdicts["haiku"]["no_regression"][0]
     assert not verdicts["haiku"]["fixes_gap"][0]
-    assert verdicts["sonnet"]["no_worse"][1] == "16 ≥ Groq 15"
+    passed = len(stats["groq"]["all_pass"])
+    assert verdicts["sonnet"]["no_worse"][1] == f"{passed + 1} ≥ Groq {passed}"
     assert cm.recommend(verdicts) == ("sonnet", ["sonnet", "opus"])
 
 
@@ -119,7 +122,7 @@ def test_failed_calls_are_classed_and_keep_groq(groq_replay, monkeypatch):
         if not r["llm_calls"]:
             assert r["verdict"] == groq[r["bundle_id"], r["repeat"]]["verdict"]
     verdicts = cm.judge(stats_of(groq_replay))
-    assert verdicts["haiku"]["no_failed_calls"] == (False, "54건")
+    assert verdicts["haiku"]["no_failed_calls"] == (False, f"{len(called)}건")
     assert cm.recommend(verdicts)[0] == "groq"
 
 
@@ -174,7 +177,13 @@ def test_error_class(error, attempts, expected):
 def test_summary_renders_from_rows_only(groq_replay):
     md = cm.summarize(groq_replay)
     assert "| groq | openai/gpt-oss-120b |" in md
-    assert "LLM을 부르지 않는 묶음 24개: 모든 쪽과 반복에서 같음 = True" in md
+    rows = rows_of(groq_replay, "groq")
+    no_llm = {r["bundle_id"] for r in rows} - {
+        r["bundle_id"] for r in rows if r["llm_calls"]
+    }
+    assert (
+        f"LLM을 부르지 않는 묶음 {len(no_llm)}개: 모든 쪽과 반복에서 같음 = True" in md
+    )
 
 
 # 나란히 비교(--interleaved). 저장된 응답이나 가짜 답으로 네트워크 없이 돈다

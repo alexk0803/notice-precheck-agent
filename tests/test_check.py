@@ -38,6 +38,9 @@ CORRECT_CLAIMS = {
         claim("ハロウィンセール", "かぼちゃランタン", 15, "今だけ15%OFF")
     ],
     "dev-ko-sale-mismatch": [claim(KO_SALE, "포근포근 머플러", 30, "30% 할인해요")],
+    "dev-price-on-sale": [
+        claim("初夏セール", "こもれびハンモック", 20, "「こもれびハンモック」が20%OFF")
+    ],
     "dev-ko-winter-sale": KO_WINTER_SALE,
     "dev-ko-winter-sale-fixed": KO_WINTER_SALE,
     "dev-ko-no-rate": [claim(KO_SALE, "포근포근 머플러", None, "특별 할인 중")],
