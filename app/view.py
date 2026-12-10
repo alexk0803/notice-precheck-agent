@@ -83,6 +83,9 @@ CHECK_LABEL = {
     "weekday": "요일",
     "price": "정가",
     "replica": "레플리카",
+    "period": "기간",
+    "recipe_no": "레시피 번호",
+    "rarity": "레어도",
 }
 METHOD_LABEL = {"code": "코드로 판정", "llm": "LLM이 뽑고 코드가 대조"}
 LANG_LABEL = {"ja": "일본어", "ko": "한국어"}
@@ -109,12 +112,14 @@ FIELD_LABEL = {
     "audience_count": "발송 인원",
 }
 # 접수에서 고치는 설정 칸. 검사가 대조하는 설정 항목(ref의 항목)마다 하나이고,
-# 값은 (설정의 표, 그 줄의 칸, 칸 이름표의 끝)이다. 검사가 새 설정 항목을 대조하면 여기에 더한다.
-# 빠지면 tests/test_app.py가 잡는다
+# 값은 (설정의 표, 그 줄의 칸, 칸 이름표의 끝)이다. 기간은 줄이 하나인 표로 본다.
+# 검사가 새 설정 항목을 대조하면 여기에 더한다. 빠지면 tests/test_app.py가 잡는다
 SETTING_FIELDS = {
     "discount_pct": ("sales", "discount_pct", "할인율(%)"),
     "price": ("prices", "price", "판매가"),
     "replica_eligible": ("items", "replica_allowed", "레플리카 허용"),
+    "start_date": ("period", "start", "시작 날짜"),
+    "end_date": ("period", "end", "끝 날짜"),
 }
 # 설정과 아이템 정보 안의 경로(event_settings.sales[0].discount_pct, item_info[0].list_price)에 나오는 칸 이름
 PATH_LABEL = {
@@ -184,10 +189,19 @@ def sample_label(bundle: dict, expected: dict | None = None) -> str:
     return f"{label} · {expected_line(expected)}" if expected else label
 
 
+def setting_rows(settings: dict, table: str) -> list[dict]:
+    """설정 표의 줄. 기간처럼 표가 아니라 칸 묶음 하나면 그것이 한 줄이다."""
+    rows = settings.get(table, [])
+    return [rows] if isinstance(rows, dict) else rows
+
+
 def setting_row_name(bundle: dict, row: dict) -> str:
-    """설정 줄의 이름. 판매는 "아이템 / 세일", 아이템 줄은 아이템 정보의 이름이고 없으면 item_id다."""
-    if "item_id" not in row:
+    """설정 줄의 이름. 판매는 "아이템 / 세일", 아이템 줄은 아이템 정보의 이름이고 없으면 item_id,
+    기간은 "기간"이다."""
+    if "sale_type" in row:
         return f"{row['target']} / {row['sale_type']}"
+    if "item_id" not in row:
+        return "기간"
     names = {item["item_id"]: item["name"] for item in bundle.get("item_info", [])}
     return names.get(row["item_id"], row["item_id"])
 
@@ -205,7 +219,7 @@ def edited_bundle(
         edited["wording"][doc][lang] = text
     for field, values in settings.items():
         table, column, _ = SETTING_FIELDS[field]
-        for row, value in zip(edited["event_settings"].get(table, []), values):
+        for row, value in zip(setting_rows(edited["event_settings"], table), values):
             row[column] = value
     return edited
 

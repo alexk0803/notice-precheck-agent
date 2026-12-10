@@ -2,6 +2,7 @@
 
 import json
 import re
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -230,6 +231,24 @@ def test_replica_setting_fixed_in_intake_is_releasable(recorded):
     [allowed] = [c for c in at.checkbox if c.label == "しずくの和傘 레플리카 허용"]
     assert allowed.value is True
     allowed.uncheck().run()
+    check(at)
+    [verdict] = at.success
+    assert verdict.value == "차단 → 출고 가능"
+
+
+def test_entry_form_period_fixed_in_settings_is_releasable(recorded):
+    at = check(open_sample("dev-mock-r09-form-period"))
+    [verdict] = at.error
+    assert verdict.value == "차단 · 치명적 2 · 경고 0 · 확인 불가 0"
+    assert "[치명적] **기간**" in badges(at)
+    assert {"2027-07-02 (금)", "2027-07-12 (월)"} <= shown_values(at)
+    assert "응모 폼 · 応募期間 · 시작 날짜" in captions(at)
+    assert "설정 › 기간 › 시작" in [t.value for t in at.text]
+
+    # 설정의 기간을 응모 폼에 맞춰 앞당기면 공지의 기간도 그 안이라 출고 가능이다
+    [start] = [d for d in at.date_input if d.label == "기간 시작 날짜"]
+    assert start.value == date(2027, 7, 12)
+    start.set_value(date(2027, 7, 2)).run()
     check(at)
     [verdict] = at.success
     assert verdict.value == "차단 → 출고 가능"

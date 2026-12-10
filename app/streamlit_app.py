@@ -1,7 +1,7 @@
 """접수 화면과 리포트 화면. 저장소 맨 위에서 `streamlit run app/streamlit_app.py`로 띄운다."""
 
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
 
@@ -58,6 +58,7 @@ from app.view import (
     received_line,
     sample_label,
     setting_row_name,
+    setting_rows,
     side_source,
     target_line,
     usage_line,
@@ -155,9 +156,15 @@ def show_refusal(where: str):
 
 
 def setting_input(field: str, label: str, value, key: str):
-    """설정 칸 하나. 참거짓은 체크 상자, 수는 숫자 칸이다. 할인율만 100을 넘지 않는다."""
+    """설정 칸 하나. 참거짓은 체크 상자, 일시는 날짜 칸, 수는 숫자 칸이다. 할인율만 100을 넘지 않는다.
+
+    일시는 날짜만 고치고 시각과 시간대는 그대로 둔다.
+    """
     if isinstance(value, bool):
         return st.checkbox(label, value, key=key)
+    if isinstance(value, str):
+        day = st.date_input(label, date.fromisoformat(value[:10]), key=key)
+        return day.isoformat() + value[10:]
     top = 100 if field == "discount_pct" else None
     return st.number_input(
         label, min_value=0, max_value=top, value=value, step=1, key=key
@@ -205,7 +212,7 @@ def intake(samples: dict[str, dict], expected: dict[str, dict]) -> dict:
                 row[column],
                 f"{bundle_id}:{field}:{i}",
             )
-            for i, row in enumerate(settings.get(table, []))
+            for i, row in enumerate(setting_rows(settings, table))
         ]
         for field, (table, column, label) in SETTING_FIELDS.items()
     }
