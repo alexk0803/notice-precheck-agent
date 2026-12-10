@@ -1,6 +1,7 @@
 /* 화면 모양 중 테마(.streamlit/config.toml)로 못 하는 것만 둔다. 고치는 곳은 이 파일 하나다.
    선택자는 Streamlit의 data-testid와, 앱이 키를 준 칸(st-key-top, st-key-flow, st-key-queue-head, st-key-queue,
-   st-key-thread-*, st-key-received*, st-key-bot*, st-key-person-*, st-key-verdict, st-key-quote, st-key-card-*)만 쓴다.
+   st-key-thread-*, st-key-received*, st-key-bot*, st-key-person-*, st-key-verdict, st-key-quote, st-key-findings,
+   st-key-card-*)와, Streamlit이 마크다운 배지에 붙이는 stMarkdownBadge만 쓴다.
    교정지 스타일(#121): 상자와 그림자 대신 굵은 먹줄과 가는 회색 줄로 칸을 나눈다. */
 
 /* 한국어는 낱말 중간에서 줄을 바꾸지 않는다. 숫자는 자리를 맞춘다.
@@ -130,9 +131,9 @@
 }
 .st-key-verdict [data-testid="stMarkdown"] p { font-size: 1.0625rem; color: #424a53; }
 
-/* 문구 인용(교정 표시): 카드가 가리키는 원문 줄. 이름(공지 문구)은 왼쪽 여백에 두고 폰에서는 위로 올린다.
-   어긋난 값에는 형광펜 밑줄과 카드 번호(고정폭)를 단다. 색은 판정 색(치명적 빨강, 경고 주황, 확인 불가 회색) */
-/* Streamlit은 마크다운 인용을 투명도 0.6으로 흐리게 하고(대비 4.25:1), 마크다운 칸 아래를 -1rem 당겨서 카드에 붙인다 */
+/* 문구 인용(교정 표시): 근거 행이 가리키는 원문 줄. 이름(공지 문구)은 왼쪽 여백에 두고 폰에서는 위로 올린다.
+   어긋난 값에는 형광펜 밑줄과 행 번호(고정폭)를 단다. 색은 판정 색(치명적 빨강, 경고 주황, 확인 불가 회색) */
+/* Streamlit은 마크다운 인용을 투명도 0.6으로 흐리게 하고(대비 4.25:1), 마크다운 칸 아래를 -1rem 당겨서 근거 행에 붙인다 */
 .st-key-quote [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
 .st-key-quote figure { display: flex; gap: 1rem; margin: 0; }
 .st-key-quote figcaption {
@@ -153,23 +154,39 @@
 .st-key-quote mark.unverifiable { background: linear-gradient(transparent 58%, #eff2f5 58%); box-shadow: inset 0 -2px #59636e; }
 .st-key-quote mark.unverifiable sup { color: #59636e; }
 
-/* 카드 번호(01, 02)는 문구 인용의 표시 번호와 같다. 고정폭 글자로 바탕 없이, 판정 색 */
-[class*="st-key-card-"] [data-testid="stMarkdownContainer"] p code {
+/* 근거 행(교정지의 지적 목록): 상자 없이 첫 행 위에 굵은 먹줄, 행 사이에 가는 줄, 끝에 결론 이중선.
+   행 번호는 왼쪽 여백(문구 인용의 이름 칸과 같은 4.5rem)에 두어 인용의 표시 번호와 세로로 맞춘다 */
+.st-key-findings { gap: 0; border-top: 2px solid #1f2328; border-bottom: 3px double #1f2328; }
+.st-key-findings > [data-testid="stLayoutWrapper"] + [data-testid="stLayoutWrapper"] > [class*="st-key-card-"] {
+  border-top: 1px solid #d1d9e0;
+}
+[class*="st-key-card-"] { gap: 1rem; padding: 1rem 0 1.25rem; }
+[class*="st-key-card-"] > [data-testid="stElementContainer"]:first-child { flex: 0 0 4.5rem; }
+/* 행 번호는 고정폭 글자로 바탕 없이, 판정 색 */
+[class*="st-key-card-"] > [data-testid="stElementContainer"]:first-child code {
   padding: 0; background: none; font-size: 0.875rem; font-weight: 700;
 }
-[class*="st-key-card-critical"] code { color: #cf222e; }
-[class*="st-key-card-warning"] code { color: #bc4c00; }
-[class*="st-key-card-unverifiable"] code { color: #59636e; }
-
-/* 카드 테두리는 판정 색. 판정 이름은 카드 안 배지에 글자로 있다 */
-[class*="st-key-card-critical"] { border-color: #ff8182 !important; }
-[class*="st-key-card-warning"] { border-color: #fb8f44 !important; }
-[class*="st-key-card-unverifiable"] { border-color: #afb8c1 !important; }
-/* 두 쪽 값은 크게, 인용은 원문 상자로 */
-[class*="st-key-card-"] [data-testid="stColumn"] strong { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
-[class*="st-key-card-"] [data-testid="stColumn"] [data-testid="stText"] {
-  background: #f6f8fa; padding: 0.375rem 0.625rem;
+[class*="st-key-card-critical"] > :first-child code { color: #cf222e; }
+[class*="st-key-card-warning"] > :first-child code { color: #bc4c00; }
+[class*="st-key-card-unverifiable"] > :first-child code { color: #59636e; }
+/* 판정 이름과 고른 처리는 칠한 배지 대신 네모 표지와 글자(대화 머리의 상태와 같은 모양). 확인 불가는 빈 네모.
+   Streamlit은 배지의 글자 색과 바탕을 style 속성에 넣고 배지를 inline-block으로 둔다.
+   그래서 바탕만 !important로 걷고, 네모 표지도 inline-block으로 세워 글자 가운데에 맞춘다 */
+[class*="st-key-card-"] .stMarkdownBadge {
+  margin-right: 0.25rem; padding: 0 !important; background: none !important; font-weight: 700;
 }
+[class*="st-key-card-"] .stMarkdownBadge::before {
+  content: ""; display: inline-block; width: 0.4375rem; height: 0.4375rem; margin: 0 0.3125rem 0.125rem 0;
+  vertical-align: middle; background: currentColor;
+}
+[class*="st-key-card-unverifiable"] .stMarkdownBadge::before { background: none; box-shadow: inset 0 0 0 1px currentColor; }
+/* 검사 이름은 행의 제목이라 한 단계 크게 */
+[class*="st-key-card-"] > [data-testid="stLayoutWrapper"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:first-child strong {
+  font-size: 1.0625rem;
+}
+/* 두 쪽 값은 크게, 그 아래 인용(원문 조각이나 원본 위치)은 상자 없이 한 단계 작게 */
+[class*="st-key-card-"] [data-testid="stColumn"] strong { font-size: 1.25rem; font-weight: 700; line-height: 1.25; }
+[class*="st-key-card-"] [data-testid="stColumn"] [data-testid="stText"] { font-size: 0.875rem; color: #424a53; }
 /* 폰 폭에서도 두 쪽 값과 처리 버튼 셋은 한 줄에 나란히 둔다 */
 [class*="st-key-card-"] [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; gap: 0.5rem; }
 [class*="st-key-card-"] [data-testid="stColumn"] { min-width: 0; flex: 1 1 0; }
@@ -184,6 +201,11 @@
   .st-key-verdict [data-testid="stAlertContainer"] p { font-size: 1.375rem; }
   .st-key-quote figure { flex-direction: column; gap: 0.125rem; }
   .st-key-quote figcaption { width: auto; padding-top: 0; }
-  /* 카드 버튼 글이 길면 두 줄로 */
+  /* 폰에서는 인용 이름이 위로 올라가므로 행 번호 여백도 번호 폭만큼만 둔다 */
+  [class*="st-key-card-"] { gap: 0.5rem; }
+  [class*="st-key-card-"] > [data-testid="stElementContainer"]:first-child { flex-basis: 1.75rem; }
+  /* 두 쪽 값이 반 폭에서 한 줄에 들게(2026-12-25 (금)) */
+  [class*="st-key-card-"] [data-testid="stColumn"] strong { font-size: 1.125rem; }
+  /* 처리 버튼 글이 길면 두 줄로 */
   [class*="st-key-card-"] [data-testid="stButton"] button p { font-size: 0.8125rem; white-space: normal; line-height: 1.25; }
 }

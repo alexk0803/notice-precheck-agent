@@ -130,7 +130,7 @@ def write_log(at: datetime, action: str, target: str, reason: str, who: str):
 
 
 def decide(key, card: str, target: str, choice: str):
-    """카드의 처리 버튼. 고른 것만 적고, 고치는 일은 사람이 근거 보기 칸에서 한다."""
+    """근거 행의 처리 버튼. 고른 것만 적고, 고치는 일은 사람이 근거 보기 칸에서 한다."""
     reason = st.session_state[f"{card}:reason"].strip() if choice == "dismiss" else ""
     try:
         decision = Decision(choice, reason)
@@ -264,19 +264,23 @@ def intake_settings(bundle_id: str, bundle: dict) -> dict:
 
 
 def show_handling(finding):
-    """카드 아래의 처리(FR-18). 확인 불가는 카드별 처리가 없고 묶음의 차단 해제로 푼다(5.2)."""
+    """근거 행 아래의 처리(FR-18). 확인 불가는 행마다의 처리가 없고 묶음의 차단 해제로 푼다(5.2)."""
     if finding.status == "unverifiable":
         st.caption("확인 불가는 아래 차단 해제에서 사유를 적고 풀어요.")
         return
     key = finding_key(finding)
     card = "|".join((key[0], *key[1]))
+    # 고른 처리는 늘 있는 칸에 적는다. 처리를 고른 뒤에야 이 자리에 글이 새로 생기면 아래 사유 칸과 버튼이
+    # 다시 그려져서, Enter로 누른 버튼의 키보드 초점이 사라진다(#121)
+    chosen = st.container()
     if decision := st.session_state.decisions.get(key):
-        if decision.choice == "dismiss":
-            st.markdown(":gray-badge[오탐으로 기각함]")
-            st.text(f"기각 사유: {decision.reason}")
-        else:
-            label, hint = CHOICE_LABEL[decision.choice], CHOICE_HINT[decision.choice]
-            st.markdown(f":violet-badge[{label}] {hint}")
+        with chosen:
+            if decision.choice == "dismiss":
+                st.markdown(":gray-badge[오탐으로 기각함]")
+                st.text(f"기각 사유: {decision.reason}")
+            else:
+                label, hint = CHOICE_LABEL[decision.choice], CHOICE_HINT[decision.choice]
+                st.markdown(f":violet-badge[{label}] {hint}")
     st.text_input(
         "기각 사유", key=f"{card}:reason", placeholder="오탐으로 기각할 때 적어요"
     )
@@ -291,35 +295,16 @@ def show_handling(finding):
     show_refusal(card)
 
 
-def show_report(report, previous_verdict, expected: dict | None, bundle: dict):
-    """리포트. bundle은 이 리포트를 낸 묶음(검수할 때의 문구와 설정)이라 문구 인용이 그 원문을 쓴다."""
-    state = current_state()
-    numbered = cards(report.findings)
-    # 칸 키(verdict, quote, card-*, flow)는 style.css가 모양을 잡을 때 쓴다
-    with st.container(key="verdict"):
-        STATE_ALERT[state](headline(state, previous_verdict, report.findings))
-        st.markdown(bot_line(state, previous_verdict, report.findings))
-    st.caption(usage_line(report))
-    if expected:
-        # 기준 답안은 고치기 전 샘플의 답이라, 고친 묶음이면 그렇다고 적는다
-        note = " (고치기 전 샘플의 답이에요)" if st.session_state.report_edited else ""
-        st.caption(expected_line(expected) + note)
-    if release := st.session_state.release:
-        st.text(
-            f"해제: {release.who} · {release.at:%m-%d %H:%M} KST · 사유: {release.reason}"
-        )
-
-    # 문구 인용: 카드가 가리키는 원문 줄에 교정 표시와 카드 번호. 원문을 이스케이프한 HTML이다
-    if figure := quote_figure(numbered, bundle):
-        with st.container(key="quote"):
-            st.markdown(figure, unsafe_allow_html=True)
-
-    for i, finding in enumerate(numbered):
-        with st.container(border=True, key=f"card-{finding.status}-{i}"):
-            color = STATUS_COLOR[finding.status]
-            # 카드 번호는 문구 인용의 표시 번호와 같다
+def show_finding(number: int, finding):
+    """근거 행 하나. 왼쪽 여백에 번호(문구 인용의 표시 번호와 같다), 오른쪽에 판정과 검사와 판정 방법,
+    두 쪽의 출처와 값과 인용, 이유, 고칠 곳, 처리가 있다. 칸 키(card-*)는 style.css가 판정 색을 고를 때 쓴다."""
+    with st.container(
+        horizontal=True, wrap=False, key=f"card-{finding.status}-{number - 1}"
+    ):
+        st.markdown(f"`{number:02}`", width="content")
+        with st.container():
             st.markdown(
-                f"`{i + 1:02}` :{color}-badge[{STATUS_LABEL[finding.status]}] "
+                f":{STATUS_COLOR[finding.status]}-badge[{STATUS_LABEL[finding.status]}] "
                 f"**{CHECK_LABEL.get(finding.check, finding.check)}** · "
                 f"{METHOD_LABEL[finding.method]}"
             )
@@ -333,6 +318,36 @@ def show_report(report, previous_verdict, expected: dict | None, bundle: dict):
             if finding.status != "unverifiable":
                 st.text(fix_line(finding))
             show_handling(finding)
+
+
+def show_report(report, previous_verdict, expected: dict | None, bundle: dict):
+    """리포트. bundle은 이 리포트를 낸 묶음(검수할 때의 문구와 설정)이라 문구 인용이 그 원문을 쓴다."""
+    state = current_state()
+    numbered = cards(report.findings)
+    # 칸 키(verdict, quote, findings, card-*, flow)는 style.css가 모양을 잡을 때 쓴다
+    with st.container(key="verdict"):
+        STATE_ALERT[state](headline(state, previous_verdict, report.findings))
+        st.markdown(bot_line(state, previous_verdict, report.findings))
+    st.caption(usage_line(report))
+    if expected:
+        # 기준 답안은 고치기 전 샘플의 답이라, 고친 묶음이면 그렇다고 적는다
+        note = " (고치기 전 샘플의 답이에요)" if st.session_state.report_edited else ""
+        st.caption(expected_line(expected) + note)
+    if release := st.session_state.release:
+        st.text(
+            f"해제: {release.who} · {release.at:%m-%d %H:%M} KST · 사유: {release.reason}"
+        )
+
+    # 문구 인용: 근거 행이 가리키는 원문 줄에 교정 표시와 행 번호. 원문을 이스케이프한 HTML이다
+    if figure := quote_figure(numbered, bundle):
+        with st.container(key="quote"):
+            st.markdown(figure, unsafe_allow_html=True)
+
+    if numbered:
+        # 근거 행은 상자 없이 줄로 나눈다. 첫 행 위의 먹줄과 끝의 결론 이중선은 style.css가 이 칸에 긋는다
+        with st.container(key="findings"):
+            for number, finding in enumerate(numbered, 1):
+                show_finding(number, finding)
 
     matches = [f for f in report.findings if f.status == "match"]
     if matches:
@@ -392,7 +407,7 @@ def show_speaker(key: str, name: str, at: datetime | None = None):
 
 
 def show_rounds(event_name: str):
-    """지난 검수는 접어 두어 지금 판정이 늘 대화 맨 위에 온다. 판정 줄과 카드 한 줄씩, 그때 한 처리만 남긴다."""
+    """지난 검수는 접어 두어 지금 판정이 늘 대화 맨 위에 온다. 판정 줄과 근거 행 한 줄씩, 그때 한 처리만 남긴다."""
     if not (rounds := st.session_state.rounds):
         return
     with st.expander(f"지난 검수 {len(rounds)}회 보기"):
@@ -463,7 +478,7 @@ with check_tab:
     with report_column:
         # 대화 머리(행사 이름과 상태)는 맨 위에 있지만 검수 버튼을 처리한 뒤에 그린다
         head = st.container()
-        # 근거 보기: 고른 묶음의 문구와 설정. 접혀 있고, 카드에서 문구나 설정을 고친다고 고르면 펴진다(decide)
+        # 근거 보기: 고른 묶음의 문구와 설정. 접혀 있고, 근거 행에서 문구나 설정을 고친다고 고르면 펴진다(decide)
         with st.expander("근거 보기 · 문구와 설정", key="evidence", on_change="rerun"):
             edited = intake(bundle_id, samples[bundle_id])
         report_area = st.container()

@@ -4,12 +4,12 @@
 
 ## Sub-features
 
-- `fix-setting`: 설정 할인율 칸을 공지와 같게 고치면 그 할인율 카드가 사라진다.
-- `fix-price`: 설정 판매가 칸을 아이템 정보 정가와 같게 고치면 정가 카드가 사라진다.
-- `fix-replica`: 레플리카 허용 상자를 끄면 레플리카 카드가 사라진다.
-- `fix-period`: `기간 시작 날짜`를 응모 폼의 기간에 맞춰 고치면 기간 카드가 사라진다(`dev-mock-r09-form-period`, 시험 `tests/test_app.py`).
-- `fix-wording`: 공지의 틀린 요일을 고치면 요일 카드가 사라진다.
-- `fix-verdict-change`: 남은 카드가 없으면 판정 줄이 `차단 → 출고 가능`이 된다. 고쳐도 계속 차단이면 화살표 없이 수만 줄어든다.
+- `fix-setting`: 설정 할인율 칸을 공지와 같게 고치면 그 할인율 근거 행이 사라진다.
+- `fix-price`: 설정 판매가 칸을 아이템 정보 정가와 같게 고치면 정가 근거 행이 사라진다.
+- `fix-replica`: 레플리카 허용 상자를 끄면 레플리카 근거 행이 사라진다.
+- `fix-period`: `기간 시작 날짜`를 응모 폼의 기간에 맞춰 고치면 기간 근거 행이 사라진다(`dev-mock-r09-form-period`, 시험 `tests/test_app.py`).
+- `fix-wording`: 공지의 틀린 요일을 고치면 요일 근거 행이 사라진다.
+- `fix-verdict-change`: 남은 근거 행이 없으면 판정 줄이 `차단 → 출고 가능`이 된다. 고쳐도 계속 차단이면 화살표 없이 수만 줄어든다.
 
 ## How to get to it (user POV)
 

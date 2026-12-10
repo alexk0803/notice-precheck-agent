@@ -48,7 +48,7 @@ FLOW_NOW = {
     "releasable": (3, "출고 가능해요."),
     "unblocked": (3, "담당자가 차단을 풀었어요. 처리 기록에 남았어요."),
 }
-# 카드의 처리 버튼 셋(FR-18)과, 고르면 카드에 나오는 안내. 에이전트는 아무것도 고치지 않는다(NFR-05)
+# 근거 행의 처리 버튼 셋(FR-18)과, 고르면 그 행에 나오는 안내. 에이전트는 아무것도 고치지 않는다(NFR-05)
 CHOICE_LABEL = {
     "fix_wording": "문구를 고친다",
     "fix_settings": "설정을 고친다",
@@ -126,7 +126,7 @@ FIELD_LABEL = {
     "end_time": "끝 시각",
     "rarity": "레어도",
     "recipe_no": "레시피 번호",
-    # 카드 출처 줄이 두 쪽에서 한 줄로 끝나도록 짧게 쓴다. 가능·불가는 값에 나온다
+    # 근거 행의 출처 줄이 두 쪽에서 한 줄로 끝나도록 짧게 쓴다. 가능·불가는 값에 나온다
     "replica_eligible": "레플리카",
     "unlock_condition": "해금 조건",
     "tag": "태그",
@@ -354,7 +354,7 @@ def fix_place(side: Side) -> str:
 
 
 def fix_line(finding: Finding) -> str:
-    """카드의 고칠 곳. 두 쪽 가운데 어느 쪽이 맞는지는 단정하지 않는다(FR-15).
+    """근거 행의 고칠 곳. 두 쪽 가운데 어느 쪽이 맞는지는 단정하지 않는다(FR-15).
 
     두 쪽이 한 문구 조각에 있으면(날짜와 요일) 그 조각 하나와 그 안의 두 칸을 적는다.
     """
@@ -390,7 +390,7 @@ def brief_line(finding: Finding) -> str:
 def scope_lines() -> list[str]:
     """검수 전 검수 봇 칸의 검사 범위. "- **할인율** · 공지 ↔ 설정 · LLM이 뽑고 코드가 대조"처럼 검사마다 한 줄이다.
 
-    판정 방법은 카드에 붙는 이름(METHOD_LABEL)을 그대로 쓴다.
+    판정 방법은 근거 행에 붙는 이름(METHOD_LABEL)을 그대로 쓴다.
     """
     return [
         f"- **{CHECK_LABEL[check]}** · {pair} · {METHOD_LABEL[method]}"
@@ -399,7 +399,7 @@ def scope_lines() -> list[str]:
 
 
 def target_line(key) -> str:
-    """처리한 카드. 처리 기록의 대상 칸과 지난 검수에 쓴다. "할인율 · 공지 · 아이템/세일 · 할인율"."""
+    """처리한 근거 행. 처리 기록의 대상 칸과 지난 검수에 쓴다. "할인율 · 공지 · 아이템/세일 · 할인율"."""
     check, refs = key
     return f"{CHECK_LABEL.get(check, check)} · {side_source(refs[0])}"
 
@@ -479,7 +479,7 @@ BRACKETS = ("()", "（）")
 
 @dataclass
 class Mark:
-    """문구 인용의 교정 표시 하나. 원문 안의 [start, end)에 긋고, 가리키는 카드 번호를 단다."""
+    """문구 인용의 교정 표시 하나. 원문 안의 [start, end)에 긋고, 가리키는 행 번호를 단다."""
 
     start: int
     end: int
@@ -505,7 +505,7 @@ def mark_span(excerpt: str, sides: list[Side]) -> tuple[int, int]:
 
 
 def add_mark(marks: list[Mark], start: int, end: int, status: str, number: int):
-    """표시를 더한다. 이미 있는 표시와 겹치면 새로 긋지 않고 그 표시에 번호만 더한다(앞 카드의 색을 둔다)."""
+    """표시를 더한다. 이미 있는 표시와 겹치면 새로 긋지 않고 그 표시에 번호만 더한다(앞 행의 색을 둔다)."""
     for mark in marks:
         if start < mark.end and mark.start < end:
             mark.numbers.append(number)
@@ -529,7 +529,7 @@ def line_spans(text: str, marks: list[Mark]) -> list[tuple[int, int]]:
 
 def marked_line(text: str, span: tuple[int, int], marks: list[Mark]) -> str:
     """원문 한 덩어리를 이스케이프하고 그 안의 표시를 <mark>로 싼다. 덩어리 안의 줄바꿈은 <br>이다.
-    번호(<sup>)는 눈으로 카드를 찾는 표지라 낭독기는 읽지 않는다. 카드에 같은 값과 원문이 있다."""
+    번호(<sup>)는 눈으로 근거 행을 찾는 표지라 낭독기는 읽지 않는다. 근거 행에 같은 값과 원문이 있다."""
     start, end = span
     parts, at = [], start
     for mark in sorted(marks, key=lambda m: m.start):
@@ -546,12 +546,12 @@ def marked_line(text: str, span: tuple[int, int], marks: list[Mark]) -> str:
 
 
 def quote_figure(numbered: list[Finding], bundle: dict) -> str | None:
-    """판정 아래의 문구 인용(HTML). 카드의 문구 조각이 든 원문 줄을 문구(공지, 응모 폼, PUSH)마다
-    원문 순서로 모으고, 조각 안의 값에 교정 표시와 카드 번호(numbered의 순서, 1부터)를 단다.
-    표시 색은 카드의 판정이 정한다(style.css). 원문은 이스케이프한다.
+    """판정 아래의 문구 인용(HTML). 근거 행의 문구 조각이 든 원문 줄을 문구(공지, 응모 폼, PUSH)마다
+    원문 순서로 모으고, 조각 안의 값에 교정 표시와 행 번호(numbered의 순서, 1부터)를 단다.
+    표시 색은 근거 행의 판정이 정한다(style.css). 원문은 이스케이프한다.
 
     조각이 원문에 그대로 없으면(LLM이 두 줄을 " / "로 이은 조각) 원문 줄 뒤에 조각만 따로 둔다.
-    문구 조각이 있는 카드가 없으면 None이다.
+    문구 조각이 있는 근거 행이 없으면 None이다.
     """
     lang = original_lang(bundle)
     figures = []

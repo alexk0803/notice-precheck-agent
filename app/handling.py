@@ -20,7 +20,7 @@ BLOCKING = ("critical", "unverifiable")
 
 @dataclass(frozen=True)
 class Decision:
-    """카드 하나에 사람이 고른 처리. 오탐 기각에는 사유가 있어야 한다."""
+    """근거 행 하나에 사람이 고른 처리. 오탐 기각에는 사유가 있어야 한다."""
 
     choice: Choice
     reason: str = ""
@@ -54,7 +54,7 @@ def bundle_state(
     decisions: Mapping[FindingKey, Decision],
     release: Release | None,
 ) -> BundleState:
-    """5.4의 묶음 상태. 차단된 묶음은 사유를 적고 풀거나 막은 카드를 모두 기각하면 해제됨이 된다."""
+    """5.4의 묶음 상태. 차단된 묶음은 사유를 적고 풀거나 막은 근거 행을 모두 기각하면 해제됨이 된다."""
     if report.verdict == "releasable":
         return "releasable"
     if release is not None:
