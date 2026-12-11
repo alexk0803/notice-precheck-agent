@@ -4,11 +4,12 @@
 한 문장에 설정 일정 이름(네 글자 이상)이 하나, 날짜가 하나 있을 때만 맞춘다. 시각은 날짜 바로 뒤에 하나 있을
 때만 읽고(15:00, 15時, 午後3時), 없으면 날짜만 맞춘다. 그 날짜가 끝(まで)이거나, 날짜나 시각이 둘 이상이거나,
 頃·前後처럼 어림이거나, 설정에 같은 이름의 일정이 둘이면 한 시점을 분명히 읽을 수 없어 아무것도 내지 않는다.
+읽은 시점이 설정 기간의 시작이나 끝과 같고 일정과 다르면(「X」は3/1から開催) 그 일정이 아니라 개최 기간을 적은
+문장일 수 있어 맞추지 않는다. 한국어 1.5배처럼 연도와 요일 없이 점으로 이은 숫자는 날짜로 읽지 않는다.
 PUSH를 보내는 일정(이름에 PUSH가 든 줄)은 PUSH 시각 검사가 맡는다.
 """
 
 import re
-from collections import Counter
 from datetime import date, datetime, timedelta
 
 from agent.llm import LlmClient
@@ -44,7 +45,6 @@ def check_schedule(bundle: dict, llm: LlmClient) -> list[Finding]:
     ]
     if not entries:
         return []
-    same_name = Counter(fold(entry["label"]) for _, entry in entries)
     notation = NOTATIONS[original_lang(bundle)]
     findings = []
     for doc in DOCS:
@@ -52,8 +52,9 @@ def check_schedule(bundle: dict, llm: LlmClient) -> list[Finding]:
             continue
         for sentence in SENTENCE.findall(original_text(bundle, doc)):
             sentence = sentence.strip()
+            # 이름이 둘 이상 들면(같은 이름의 일정이 둘인 것도) 어느 일정의 일시인지 정할 수 없다
             named = [(i, e) for i, e in entries if fold(e["label"]) in fold(sentence)]
-            if len(named) != 1 or same_name[fold(named[0][1]["label"])] > 1:
+            if len(named) != 1:
                 continue
             index, entry = named[0]
             written = read_moment(notation, sentence, settings.get("period"), entry)
@@ -68,23 +69,42 @@ def read_moment(notation, sentence: str, period: dict | None, entry: dict):
     if len(dates) != 1 or APPROX.search(sentence):
         return None
     found = dates[0]
-    if END_CUE.match(sentence, found.end()):
+    if END_CUE.match(sentence, found.end()) or decimal_like(found):
         return None
     at = moment(entry["at"])
     if at is None:
         return None
-    # 연도 없는 날짜는 설정 기간에 가장 가까운 해로 읽는다. 기간이 없으면 그 일정의 날짜에 가까운 해다
-    near = period or {"start": entry["at"], "end": entry["at"]}
-    day = resolve_date(found, near)
+    # 연도 없는 날짜는 그 일정의 일시에 가장 가까운 해로 읽는다. 기간에서 반년 넘게 떨어진 일정도 그 해다
+    day = resolve_date(found, {"start": entry["at"], "end": entry["at"]})
     if day is None:
         return None
     clocks = ANY_CLOCK.findall(sentence)
-    written = CLOCK.match(sentence, found.end())
-    if len(clocks) > 1 or (clocks and written is None):
+    clock = CLOCK.match(sentence, found.end())
+    if len(clocks) > 1 or (clocks and clock is None):
         return None
-    if written is None:
-        return day
-    return at_clock(day, written, at)
+    written = day if clock is None else at_clock(day, clock, at)
+    if written is None or restates_period(written, period, at):
+        return None
+    return written
+
+
+def decimal_like(found) -> bool:
+    """1.5배처럼 점으로 이은 숫자. 연도와 요일이 없으면 날짜인지 소수인지 갈려서 읽지 않는다."""
+    return "." in found[0] and not found["year"] and not found["weekday"]
+
+
+def restates_period(written, period: dict | None, at: datetime) -> bool:
+    """읽은 시점이 설정 기간의 시작이나 끝과 같고 일정과 다르면 개최 기간을 적은 것일 수 있다.
+
+    날짜만 적었으면 날짜로 맞춘다. 그래서 6/15以降처럼 날짜만 적은 일정이 기간 끝 날짜와 같으면, 설정 일정이
+    6/16이어도 짚지 않는다(맞는 묶음을 막지 않으려고 놓치는 쪽을 골랐다).
+    """
+    if not period:
+        return False
+    bounds = [b for b in (moment(period.get("start")), moment(period.get("end"))) if b]
+    if isinstance(written, datetime):
+        return written != at and written in bounds
+    return written != at.date() and written in {b.date() for b in bounds}
 
 
 def at_clock(day: date, written, at: datetime) -> datetime | None:

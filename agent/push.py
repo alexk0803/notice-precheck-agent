@@ -3,7 +3,8 @@
 
 진행 중이라는 말은 開催中·実施中·開催しています(한국어 진행 중·개최 중) 같은 분명한 표현만 본다. 開催中は·
 開催中の처럼 기간을 뜻할 수 있는 쓰임, まもなく開催처럼 앞으로 열린다는 말, 사전 등록·예약처럼 이벤트 전의
-일을 말하는 PUSH는 보지 않는다. 그 밖의 표현이 진행 중으로 읽히는지는 LLM 판단(FR-12)의 몫이라 하지 않는다.
+일을 말하는 PUSH, ログインボーナス実施中！ほたる夜市は18時から처럼 앞으로 시작한다는 말(から·スタート·부터)이
+함께 있어 진행 중인 것이 다른 일일 수 있는 PUSH는 보지 않는다. 그 밖의 표현이 진행 중으로 읽히는지는 LLM 판단(FR-12)의 몫이라 하지 않는다.
 
 보내는 시각은 설정 일정 가운데 이름에 PUSH(プッシュ, 푸시)가 든 줄이고, 이벤트 시작은 설정 기간의 시작이다.
 그런 줄이 하나가 아니거나 설정에 기간이 없으면 어느 시각을 맞출지 정할 수 없어 아무것도 내지 않는다.
@@ -34,6 +35,8 @@ IN_PROGRESS = {
 BEFORE_EVENT = re.compile(
     r"事前|予約|予告|まもなく|もうすぐ|明日|前夜|사전|예약|예고|곧|내일|전야"
 )
+# 앞으로 시작한다는 말. 함께 있으면 진행 중인 것은 이 이벤트가 아니라 다른 일일 수 있다
+STARTS_LATER = re.compile(r"から|より|スタート|開始|始ま|부터|시작")
 
 
 def check_push_time(bundle: dict, llm: LlmClient) -> list[Finding]:
@@ -41,7 +44,7 @@ def check_push_time(bundle: dict, llm: LlmClient) -> list[Finding]:
         return []
     text = original_text(bundle, DOC)
     said = IN_PROGRESS[original_lang(bundle)].search(text)
-    if said is None or BEFORE_EVENT.search(text):
+    if said is None or BEFORE_EVENT.search(text) or STARTS_LATER.search(text):
         return []
     settings = bundle["event_settings"]
     period = settings.get("period")

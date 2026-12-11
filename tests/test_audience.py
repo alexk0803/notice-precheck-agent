@@ -71,7 +71,54 @@ def test_count_that_is_not_who_gets_this_message_is_not_compared():
     assert found == []
 
 
+def test_message_sent_separately_to_the_winners_is_not_compared():
+    """당첨자에게는 따로(別途·個別に·별도로) 메시지를 보낸다는 말은 응모자 전원에게 가는 이 공지의 발송 인원이 아니다."""
+    for notice in (
+        "ご応募ありがとうございました。当選された20名の方へは、別途任命メッセージをお送りします。",
+        "ご応募ありがとうございました。当選された20名の方には個別にメッセージをお送りします。",
+    ):
+        report, found = run(audience_bundle(notice, 1200))
+        assert found == [], notice
+        assert report.verdict == "releasable", notice
+    korean = "응모해 주셔서 감사합니다. 당첨된 20명에게는 별도로 임명 메시지를 보내 드립니다."
+    report, found = run(audience_bundle(korean, 1200, lang="ko"))
+    assert found == []
+    assert report.verdict == "releasable"
+
+
+def test_rough_count_or_finished_sending_is_not_compared():
+    """約·약처럼 어림으로 적은 인원과 발송 완료했다는 말은 발송 대상 요약의 인원과 맞추지 않는다."""
+    report, found = run(audience_bundle("約3000名の方へお知らせをお送りします。", 3124))
+    assert found == []
+    assert report.verdict == "releasable"
+    for korean in (
+        "약 3000명에게 이벤트 안내를 보내 드립니다.",
+        "상위 100명에게 보상 메시지를 발송 완료했습니다.",
+    ):
+        report, found = run(audience_bundle(korean, 3124, lang="ko"))
+        assert found == [], korean
+        assert report.verdict == "releasable", korean
+
+
+def test_message_name_leaves_out_particles():
+    """대상 이름은 메시지 이름만이다. 20名へのメッセージ의 の, 20명에게는의 는은 넣지 않는다."""
+    _, [finding] = run(
+        audience_bundle("当選者20名へのメッセージをお送りします。", 1200)
+    )
+    assert finding.status == "critical"
+    assert finding.sides[0].ref == "notice[メッセージ].audience_count"
+    korean = "당첨된 20명에게는 임명 메시지를 보내 드립니다."
+    _, [finding] = run(audience_bundle(korean, 1200, lang="ko"))
+    assert finding.status == "critical"
+    assert finding.sides[0].ref == "notice[임명 메시지].audience_count"
+
+
 def test_two_counts_or_no_audience_summary_are_not_compared():
     two = "上位10名の方へ報酬メッセージを、上位100名の方へ参加賞メッセージをお送りします。"
     assert run(audience_bundle(two, 1200))[1] == []
+    two_lines = (
+        "上位10名の方へ報酬メッセージをお送りします。\n"
+        "上位100名の方へ参加賞メッセージをお送りします。"
+    )
+    assert run(audience_bundle(two_lines, 1200))[1] == []
     assert run(bundle("当選された20名の方へ任命メッセージをお送りします。"))[1] == []

@@ -61,6 +61,43 @@ def test_push_sent_after_the_start_is_a_match():
     }
 
 
+def test_push_sent_at_the_start_is_a_match():
+    """시작 시각에 정확히 보내면 이벤트는 이미 열려 있어 진행 중이라고 해도 맞다."""
+    report, [finding] = run(
+        push_bundle("ほたる夜市、ただいま開催中！", ("PUSH配信", START))
+    )
+    assert report.verdict == "releasable"
+    assert finding.status == "match"
+
+
+def test_push_saying_kaisai_shite_imasu_before_the_start_is_critical():
+    report, [finding] = run(
+        push_bundle(
+            "ほたる夜市を開催しています。屋台をのぞいてみてね",
+            ("PUSH配信", "2027-06-18T12:00:00+09:00"),
+        )
+    )
+    assert report.verdict == "blocked"
+    assert finding.status == "critical"
+
+
+def test_push_about_something_else_in_progress_and_the_event_starting_later_is_not_compared():
+    """다른 일이 진행 중이라면서 이 이벤트는 앞으로 시작한다고(から·スタート·부터) 말하는 PUSH는 맞추지 않는다."""
+    noon = "2027-06-18T12:00:00+09:00"
+    for push, label, lang in (
+        ("ログインボーナス実施中！ほたる夜市は今夜18時スタート", "PUSH配信", None),
+        (
+            "現在、復刻イベントを開催しています。ほたる夜市は18時から！",
+            "PUSH配信",
+            None,
+        ),
+        ("출석 이벤트 진행 중! 반딧불 야시장은 오늘 18시부터", "PUSH 발송", "ko"),
+    ):
+        report, found = run(push_bundle(push, (label, noon), lang=lang))
+        assert found == [], push
+        assert report.verdict == "releasable", push
+
+
 def test_push_sent_on_an_earlier_day_shows_the_dates():
     made = push_bundle(
         "ほたる夜市、開催中です。", ("PUSH配信", "2027-06-17T20:00:00+09:00")
