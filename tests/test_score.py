@@ -11,8 +11,8 @@ SETTINGS_PCT = f"event_settings[{SALE}].discount_pct"
 OTHER = "にこにこランプ/週末セール"
 START_WEEKDAY = "notice[開催期間].start_weekday"
 START_DATE = "notice[開催期間].start_date"
-NOTICE_PRIVILEGE = "notice[VIP特典].privilege"
-PRIVILEGE = "previous_notice[VIP特典].privilege"
+PUSH_TIME = "push[ほたる夜市].start_time"
+SETTINGS_TIME = "event_settings[ほたる夜市].start_time"
 
 
 def finding(status, stage, *sides, check="discount"):
@@ -148,8 +148,8 @@ def test_repro_missed(findings, miss, cause):
 def test_repro_pair_without_check_is_no_check_first():
     pair = mismatch(
         "critical",
-        (NOTICE_PRIVILEGE, "限定スタンプ"),
-        (PRIVILEGE, "限定スタンプ／先行参加"),
+        (PUSH_TIME, "12:00"),
+        (SETTINGS_TIME, "18:00"),
     )
     score = score_bundle("repro", expected([pair]), report())
     assert [f.cause for f in score.faults] == ["no_check"]
@@ -274,7 +274,7 @@ def test_unverifiable_blocked_for_another_reason_is_as_expected_without_reason_m
 @pytest.mark.parametrize(
     ("missing", "findings", "cause"),
     [
-        pytest.param(PRIVILEGE, (), "no_check", id="검사 없음"),
+        pytest.param(SETTINGS_TIME, (), "no_check", id="검사 없음"),
         pytest.param(
             NOTICE_PCT,
             (finding("match", "compare", (NOTICE_PCT, 10), (SETTINGS_PCT, 10)),),

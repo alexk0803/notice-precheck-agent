@@ -1,0 +1,13 @@
+{
+  "about": "할인 판매 이름 한 글자 차이(머플러 → 미플러)가 치명적 이름 근거 행으로 나온다",
+  "mode": "recorded",
+  "steps": [
+    ["expect", "저장된 응답"],
+    ["pick", "dev-ko-winter-sale-fixed"],
+    ["edit_notice", "「포근포근 머플러」", "「포근포근 미플러」"],
+    ["check"],
+    ["expect", "차단"],
+    ["expect", "문구에는 「포근포근 미플러」, 설정에는 「포근포근 머플러」(한 글자 다름)"],
+    ["shoot", "1-report"]
+  ]
+}

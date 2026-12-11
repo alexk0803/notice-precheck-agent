@@ -9,7 +9,9 @@ from jsonschema.exceptions import best_match
 
 from agent import (
     discount,
+    name,
     period,
+    previous,
     price,
     rarity,
     recipe,
@@ -35,6 +37,8 @@ CHECKS = (
     rarity.check_rarity,
     unlock.check_unlock,
     tag.check_tag,
+    name.check_names,
+    previous.check_previous_notice,
 )
 
 # 검사마다 대조하는 쌍의 모양. 모양은 ref에서 대상을 뺀 {(문서, 항목), (문서, 항목)}이다.
@@ -80,6 +84,14 @@ COVERAGE: dict[str, frozenset[frozenset[tuple[str, str]]]] = {
     tag.CHECK: frozenset(
         frozenset({(doc, tag.CHECK), ("event_settings", tag.CHECK)})
         for doc in weekday.DOCS
+    ),
+    name.CHECK: frozenset(
+        frozenset({(doc, name.FIELD), (source, name.FIELD)})
+        for doc in weekday.DOCS
+        for source in ("event_settings", "item_info")
+    ),
+    previous.CHECK: frozenset(
+        {frozenset({("notice", previous.FIELD), ("previous_notice", previous.FIELD)})}
     ),
 }
 

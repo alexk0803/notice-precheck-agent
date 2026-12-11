@@ -1,0 +1,15 @@
+{
+  "about": "VIP 특전 빠짐(dev-mock-r08-vip-perk, 재현 2026-02-02 VIP 특전과 같은 유형): 이전 공지 항목 치명적으로 차단, 고칠 곳에 이전 공지 이름표",
+  "mode": "recorded",
+  "steps": [
+    ["expect", "저장된 응답"],
+    ["pick", "dev-mock-r08-vip-perk"],
+    ["expect", "기준: 차단 · 이전 공지 항목"],
+    ["shoot", "1-picked"],
+    ["check"],
+    ["expect", "차단 · 치명적 1 · 경고 0 · 확인 불가 0"],
+    ["expect", "이번 공지에 없음: ログインボーナス2倍"],
+    ["expect", "또는 이전 공지 “■VIP特典"],
+    ["shoot", "2-report"]
+  ]
+}

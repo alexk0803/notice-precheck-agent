@@ -438,7 +438,8 @@ def test_name_with_kind_stays_unlinked_without_one_configured_bracketed_name(
 
 
 POPEYE_SALE_NAME, POPEYE_ITEM, _ = POPEYE_SALE
-EDITED_ITEM = "わんわんポップイ"
+# 두 글자 다른 이름. 한 글자 차이는 이름 대조가 잇는다(tests/test_name.py)
+EDITED_ITEM = "わんわんポプイ"
 EDITED_NOTICE = f"「{POPEYE_SALE_NAME}」で「{EDITED_ITEM}」が10%OFF！"
 
 

@@ -73,6 +73,8 @@ SEVERITY: dict[str, Status] = {
     "tag": "critical",
     "rarity": "warning",
     "recipe_no": "warning",
+    # 한 글자 이름 오타. 할인 판매의 이름이면 돈에 걸려서 agent/name.py가 치명적으로 올린다(12/11 사수)
+    "name": "warning",
 }
 
 

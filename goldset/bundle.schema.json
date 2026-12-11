@@ -215,13 +215,14 @@
         "schedule",
         "privilege",
         "audience_condition",
-        "audience_count"
+        "audience_count",
+        "name"
       ]
     },
     "ref": {
       "description": "문서[대상].항목. 예: notice[わんわんポップアイ/あなただけのセール].discount_pct, notice[応募期間].end_weekday",
       "type": "string",
-      "pattern": "^(notice|entry_form|push|event_settings|item_info|previous_notice|audience_summary)\\[[^\\[\\]]+\\]\\.(discount_pct|price|list_price|start_date|start_weekday|end_date|end_weekday|start_time|end_time|rarity|recipe_no|replica_eligible|unlock_condition|tag|schedule|privilege|audience_condition|audience_count)$"
+      "pattern": "^(notice|entry_form|push|event_settings|item_info|previous_notice|audience_summary)\\[[^\\[\\]]+\\]\\.(discount_pct|price|list_price|start_date|start_weekday|end_date|end_weekday|start_time|end_time|rarity|recipe_no|replica_eligible|unlock_condition|tag|schedule|privilege|audience_condition|audience_count|name)$"
     },
     "expected": {
       "title": "기준 답안",

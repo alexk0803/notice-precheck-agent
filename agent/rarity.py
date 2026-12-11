@@ -4,8 +4,9 @@ import re
 from collections.abc import Iterator
 
 from agent.discount import nfkc
-from agent.item_text import NAME, check_item_field, named_before
+from agent.item_text import check_item_field, named_before
 from agent.llm import LlmClient
+from agent.name import NAME
 from agent.report import Finding
 from agent.wording import original_lang
 
