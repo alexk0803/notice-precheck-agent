@@ -128,7 +128,9 @@ def near_name(written: str, names: dict[str, KnownName]) -> KnownName | None:
 def check_names(bundle: dict, llm: LlmClient) -> list[Finding]:
     """문구의 「」 이름마다 묶음 안의 같은 이름이면 일치, 한 글자만 다르면 짚는다.
 
-    할인 판매의 이름이면 치명적, 그 밖은 경고다. 묶음 안에 없는 이름은 무엇인지 몰라 건너뛴다.
+    할인 판매의 이름이면 치명적, 그 밖은 경고다. 다만 같은 문구에 맞는 이름도 「」로 적혀 있으면 한 글자 다른
+    이름은 오타가 아니라 다른 이름(지난 세일, 대상 외 아이템)일 수 있어 경고로 둔다. 묶음 안에 없는 이름은
+    무엇인지 몰라 건너뛴다.
     """
     names = known_names(bundle)
     findings = []
@@ -136,6 +138,7 @@ def check_names(bundle: dict, llm: LlmClient) -> list[Finding]:
         if doc not in bundle["wording"]:
             continue
         seen = set()
+        quoted = {fold(name) for name in NAME.findall(original_text(bundle, doc))}
         for match in NAME.finditer(original_text(bundle, doc)):
             written = match[1]
             if (key := fold(written)) in seen:
@@ -144,12 +147,17 @@ def check_names(bundle: dict, llm: LlmClient) -> list[Finding]:
             if (known := names.get(key)) is not None:
                 status, reason = (
                     "match",
-                    f"이름: 문구와 {known.source} 모두 「{known.name}」",
+                    f"문구와 {known.source} 모두 「{known.name}」",
                 )
             elif (known := near_name(written, names)) is not None:
-                status = "critical" if known.on_sale else mismatch_status(known.ref)
+                beside = fold(known.name) in quoted
+                status = (
+                    "critical"
+                    if known.on_sale and not beside
+                    else mismatch_status(known.ref)
+                )
                 reason = (
-                    f"이름: 문구에는 「{written}」, {known.source}에는 「{known.name}」"
+                    f"문구에는 「{written}」, {known.source}에는 「{known.name}」"
                     "(한 글자 다름)"
                 )
             else:

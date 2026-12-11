@@ -240,3 +240,210 @@ def test_dropped_privilege_written_differently_is_still_critical(previous):
     [finding] = flagged(report)
     assert finding.status == "critical"
     assert finding.reason.endswith("限定ボイス")
+
+
+R08 = load_bundle(GOLDSET / "dev" / "dev-mock-r08-vip-perk.json")
+R08_PRIVILEGES = (
+    "■VIP特典\n・限定アバターフレーム\n・ログインボーナス2倍\n・専用ラウンジへの入室"
+)
+R08_PREVIOUS = "【VIP特典のご案内】\nVIP会員の方は、以下の特典をご利用いただけます。\n"
+R08_NOTICE = "【VIP特典のご案内（再掲）】\nVIP特典の内容に変更はありません。\n"
+SENTENCES = "【VIP特典】\n限定アイテムを受け取れます。専用ショップを利用できます。"
+
+
+def r08_report(previous, notice):
+    """VIP 특전 묶음(dev-mock-r08, LLM 호출 없음)의 이전 공지와 공지를 바꿔 검수한다."""
+    made = copy.deepcopy(R08)
+    made["previous_notice"]["ja"] = previous
+    made["wording"]["notice"]["ja"] = notice
+    return check_bundle(made, StubLlm())
+
+
+@pytest.mark.parametrize(
+    ("previous", "notice"),
+    [
+        pytest.param(
+            "【VIP特典】\n・毎月の限定スタンプ\n・イベントへの先行参加\n"
+            "対象期間：2026年1月1日～1月31日",
+            "【VIP特典】\n・毎月の限定スタンプ\n・イベントへの先行参加\n"
+            "対象期間：2026年2月1日～2月28日",
+            id="목록 뒤 기간 줄만 다름",
+        ),
+        pytest.param(
+            "【VIP特典】\n・毎月の限定スタンプ\n・イベントへの先行参加\n\n"
+            "今後ともよろしくお願いいたします。",
+            "【VIP特典】\n・毎月の限定スタンプ\n・イベントへの先行参加\n\n"
+            "引き続きお楽しみください。",
+            id="빈 줄 뒤 맺음말만 다름",
+        ),
+        pytest.param(
+            SENTENCES + "\n\n今後ともよろしくお願いいたします。",
+            SENTENCES + "\n\n引き続きお楽しみください。",
+            id="문장형 특전 뒤 빈 줄과 맺음말",
+        ),
+        pytest.param(
+            R08_PREVIOUS + R08_PRIVILEGES + "\n\n今後ともよろしくお願いいたします。",
+            R08_NOTICE + R08_PRIVILEGES + "\n\n引き続きお楽しみください。",
+            id="공지 끝 맺음말이 다름",
+        ),
+        pytest.param(
+            R08_PREVIOUS
+            + R08_PRIVILEGES
+            + "\n\n今後とも「ポケコロ」をよろしくお願いいたします。",
+            R08_NOTICE + R08_PRIVILEGES,
+            id="이전 공지에만 맺음말",
+        ),
+        pytest.param(
+            R08_PREVIOUS
+            + R08_PRIVILEGES.replace(
+                "■VIP特典\n",
+                "■VIP特典\nVIP会員の方は以下の特典をご利用いただけます。\n",
+            ),
+            R08_NOTICE
+            + R08_PRIVILEGES.replace(
+                "■VIP特典\n", "■VIP特典\n引き続き、下記の特典がご利用いただけます。\n"
+            ),
+            id="특전 머리말 아래 안내 문장",
+        ),
+        pytest.param(
+            "【VIP特典】以下のとおりです\n・限定アバターフレーム\n・専用ラウンジへの入室",
+            "【VIP特典】\n・限定アバターフレーム\n・専用ラウンジへの入室",
+            id="머리말과 같은 줄의 글",
+        ),
+        pytest.param(
+            R08_PREVIOUS
+            + R08_PRIVILEGES.replace(
+                "■VIP特典\n", "■VIP特典\n詳細は後日お知らせします。\n"
+            ),
+            R08_NOTICE + R08_PRIVILEGES,
+            id="예고의 詳細は後日",
+        ),
+        pytest.param(
+            R08_PREVIOUS
+            + R08_PRIVILEGES
+            + "\n＊特典内容は予告なく変更になる場合があります。",
+            R08_NOTICE + R08_PRIVILEGES,
+            id="※가 아닌 ＊ 주의",
+        ),
+        pytest.param(
+            "■VIP特典\n・壁紙\n・称号",
+            "■VIP特典\n・壁紙\n\n・称号",
+            id="이번 공지 목록 가운데 빈 줄",
+        ),
+        pytest.param(
+            "■VIP特典\n壁紙・称号・ボイス",
+            "■VIP特典\n壁紙／称号／ボイス",
+            id="짧은 항목을 ・로 이음",
+        ),
+        pytest.param(
+            "【VIP特典のご案内】\n■VIP特典\n壁紙，称号，ボイス",
+            "【VIP特典のご案内】\n■VIP特典\n壁紙、称号、ボイス",
+            id="짧은 항목을 ，로 이음",
+        ),
+        pytest.param(
+            "■VIP特典\n✓壁紙\n▼称号",
+            "■VIP特典\n・壁紙\n・称号",
+            id="✓·▼ 글머리",
+        ),
+        pytest.param(
+            "■VIP特典\n一、壁紙\n二、称号",
+            "■VIP特典\n・壁紙\n・称号",
+            id="한자 번호",
+        ),
+        pytest.param(
+            "■VIP特典\n特典1：壁紙\n特典2：称号",
+            "■VIP特典\n・壁紙\n・称号",
+            id="특전 번호 꼬리표",
+        ),
+    ],
+)
+def test_same_privileges_around_other_lines_are_not_flagged(previous, notice):
+    report = r08_report(previous, notice)
+    assert flagged(report) == []
+    assert report.verdict == "releasable"
+
+
+@pytest.mark.parametrize(
+    ("previous", "notice", "lang"),
+    [
+        pytest.param(
+            R08_PREVIOUS + R08_PRIVILEGES,
+            R08_NOTICE + R08_PRIVILEGES.replace("ボーナス2倍", "ボーナスが2倍"),
+            None,
+            id="조사를 더함",
+        ),
+        pytest.param(
+            R08_PREVIOUS + R08_PRIVILEGES,
+            R08_NOTICE + R08_PRIVILEGES.replace("2倍", "二倍"),
+            None,
+            id="한자 숫자",
+        ),
+        pytest.param(
+            R08_PREVIOUS + R08_PRIVILEGES,
+            R08_NOTICE
+            + R08_PRIVILEGES.replace("ラウンジへの入室", "ラウンジに入室できます"),
+            None,
+            id="말을 바꿈",
+        ),
+        pytest.param(
+            "【VIP特典】\n限定アイテムを受け取れます。専用ショップを利用できます。"
+            "イベント先行参加ができます。",
+            "【VIP特典】\n限定アイテムを受け取ることができます。専用ショップを利用できます。"
+            "イベント先行参加ができます。",
+            None,
+            id="문장형 말끝",
+        ),
+        pytest.param(
+            "■VIP 혜택\n・한정 스탬프\n・로그인 보너스 2배",
+            "■VIP 혜택\n・한정 스탬프\n・로그인 보너스가 2배",
+            "ko",
+            id="한국어 조사",
+        ),
+        pytest.param(
+            "【秋のおでかけイベント】\n■参加特典\n・「秋のスタンプ」\n・ルーム壁紙「月の夜」",
+            "【冬のおでかけイベント】\n■参加特典\n・「冬のスタンプ」\n・ルーム壁紙「雪の夜」",
+            None,
+            id="회차마다 바뀌는 참가 특전",
+        ),
+    ],
+)
+def test_privilege_written_a_little_differently_is_a_warning(previous, notice, lang):
+    """빠진 항목마다 이전 항목과 짝이 없는 이번 항목 가운데 비슷한 것이 있으면 표기가 바뀐 것일 수 있다.
+    출고는 막지 않고 경고로 알린다."""
+    if lang == "ko":
+        made = copy.deepcopy(R08)
+        made["lang"] = "ko"
+        made["previous_notice"] = {"ko": previous}
+        made["wording"]["notice"] = {"ko": notice}
+        report = check_bundle(made, StubLlm())
+    else:
+        report = r08_report(previous, notice)
+    [finding] = flagged(report)
+    assert finding.status == "warning"
+    assert report.verdict == "releasable"
+
+
+def test_dropped_privilege_beside_an_unrelated_new_one_is_still_critical():
+    """새로 더한 특전이 빠진 특전과 비슷하지 않으면 그대로 치명적이다."""
+    report = r08_report(
+        R08_PREVIOUS + R08_PRIVILEGES,
+        R08_NOTICE
+        + R08_PRIVILEGES.replace("・ログインボーナス2倍", "・限定ボイスの配信"),
+    )
+    [finding] = flagged(report)
+    assert finding.status == "critical"
+    assert "ログインボーナス2倍" in finding.reason
+
+
+def test_dropped_item_after_a_blank_line_in_previous_list_is_still_critical():
+    """이전 공지 목록 가운데 빈 줄이 있어도 뒤의 글머리표 항목은 같은 특전이다."""
+    report = r08_report("■VIP特典\n・壁紙\n\n・称号", "■VIP特典\n・壁紙")
+    [finding] = flagged(report)
+    assert finding.status == "critical"
+    assert finding.reason.endswith("称号")
+
+
+def test_short_items_joined_by_dot_are_still_checked_one_by_one():
+    report = r08_report("■VIP特典\n壁紙・称号・ボイス", "■VIP特典\n壁紙／称号")
+    [finding] = flagged(report)
+    assert finding.status == "critical"

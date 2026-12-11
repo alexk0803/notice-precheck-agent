@@ -40,7 +40,7 @@ Preconditions:
 - **응모 폼의 기간이 설정 기간 밖.** `app.py drive --port 8610 ja-period`. `dev-mock-r09-form-period`를 검수하면 `차단 · 치명적 2`이고, `기간` 행의 출처가 `응모 폼 · 応募期間 · 시작 날짜`, 원본 위치가 `설정 › 기간 › 시작`이다. 이유는 `문구의 시작 날짜 2027-07-02이 설정 기간 2027-07-12~2027-07-16 밖에 있음`이다. 증거는 `scenes/ja-period-1-blocked.png`다.
 - **설정은 레플리카 허용, 아이템 정보는 불가.** `app.py drive --port 8610 ja-replica`. `dev-mock-r07-replica`를 검수하면 `차단 · 치명적 1`이고, `레플리카` 행의 출처가 `설정 · しずくの和傘 · 레플리카`와 `아이템 정보 · しずくの和傘 · 레플리카`로 한 줄씩이고, 값이 `가능`과 `불가`로 같은 높이다. 원본 위치는 `설정 › 아이템 1 › 레플리카 허용`과 `아이템 정보 1 › 레플리카`다. 이유는 `설정은 레플리카 허용인데 아이템 정보는 레플리카 불가`다. 증거는 `scenes/ja-replica-1-blocked.png`다.
 - **이전 공지에서 빠진 VIP 특전.** `app.py drive --port 8610 r08-vip`. `dev-mock-r08-vip-perk`를 고르면 `기준: 차단 · 이전 공지 항목`이 나오고, 검수하면 `차단 · 치명적 1 · 경고 0 · 확인 불가 0`과 이유 `이전 공지의 「VIP特典」 아래에 있던 1개가 이번 공지에 없음: ログインボーナス2倍`가 나온다. 고칠 곳의 두 번째 후보는 `이전 공지 “■VIP特典 …”`다. 증거는 `scenes/r08-vip-1-picked.png`, `-2-report.png`다.
-- **할인 판매 이름 한 글자 차이.** `app.py drive --port 8610 name-typo`. `dev-ko-winter-sale-fixed`의 공지에서 `「포근포근 머플러」`를 `「포근포근 미플러」`로 고치고 검수하면 `차단`과 이름 근거 행의 이유 `이름: 문구에는 「포근포근 미플러」, 설정에는 「포근포근 머플러」(한 글자 다름)`가 나온다. 고친 문구의 저장된 응답이 없어 할인율은 확인 불가다. 증거는 `scenes/name-typo-1-report.png`다.
+- **할인 판매 이름 한 글자 차이.** `app.py drive --port 8610 name-typo`. `dev-ko-winter-sale-fixed`의 공지에서 `「포근포근 머플러」`를 `「포근포근 미플러」`로 고치고 검수하면 `차단`과 이름 근거 행의 이유 `문구에는 「포근포근 미플러」, 설정에는 「포근포근 머플러」(한 글자 다름)`가 나온다. 고친 문구의 저장된 응답이 없어 할인율은 확인 불가다. 증거는 `scenes/name-typo-1-report.png`다.
 - **증거.** `scenes/check-report-1-cards.png`(근거 행), `scenes/check-report-2-matches-open.png`(펼친 일치)를 Read로 보고, `.txt`에서 판정 줄과 이유를 인용한다.
 
 ## Gotchas

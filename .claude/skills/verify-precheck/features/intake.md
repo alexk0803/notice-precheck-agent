@@ -26,7 +26,7 @@ Preconditions:
 - recorded 앱이 8610에 떠 있고 `app.py doctor --port 8610`이 `ok`다.
 
 - **첫 화면.** 앱을 연다. `app.py drive --port 8610 first-screen`. 화면 글자에 `이벤트 공지 출고 전 검수`, 입력 칸 값에 `고른 샘플: dev-ko-winter-sale`, 리포트에 `샘플을 고르고 검수를 누르면 여기에 리포트가 나와요`와 검사 범위 줄 `공지 ↔ 설정 · LLM이 뽑고 코드가 대조`가 나온다.
-- **검사 범위의 이름 대조와 이전 공지 대조.** `app.py drive --port 8610 first-scope`. 검사 범위에 `문구에 적힌 「」 속 이름 ↔ 설정·아이템 정보의 이름 · 코드로 판정`과 `공지의 특전 머리말 아래 항목 ↔ 이전 공지의 같은 머리말 아래 항목 · 코드로 판정`, 안내에 `이름은 할인 판매의 이름이 한 글자 다르면 막고, 그 밖의 이름은 경고로 알려요.`가 나온다. 증거는 `scenes/first-scope-1-first-scope.png`다.
+- **검사 범위의 이름 대조와 이전 공지 대조.** `app.py drive --port 8610 first-scope`. 검사 범위에 `문구에 적힌 「」로 감싼 이름 ↔ 설정·아이템 정보의 이름 · 코드로 판정`과 `공지의 특전 머리말 아래 항목 ↔ 이전 공지의 같은 머리말 아래 항목 · 코드로 판정`, 안내에 `이름은 할인 판매의 이름이 한 글자 다르면 막고, 그 밖의 이름은 경고로 알려요.`와 `이전 공지의 특전은 빠지면 막고, 비슷하게 바뀌었으면 경고로 알려요.`가 나온다. 증거는 `scenes/first-scope-1-first-scope.png`다.
 - **샘플 바꾸기와 번역.** 한국어 샘플을 검수한 뒤 일본어 샘플로 바꾼다. `app.py drive --port 8610 sample-switch`. 바꾸기 전 `차단 · 치명적 2`, 바꾼 뒤 리포트 안내 문장과 `고른 샘플: dev-sale-popeye`가 나오고, `근거 보기`를 펴면 `번역:`이 나온다.
 - **증거.** `scenes/sample-switch-1-ko-blocked.png`와 `scenes/sample-switch-2-ja-picked.png`를 Read로 본다. 둘째 사진의 검수 봇 칸에는 펴진 근거 보기와 비어 있는 리포트 안내만 있어야 한다.
 - **기준 답안과 아이템 정보.** `app.py drive --port 8610 intake-item-info`. `dev-mock-r07-replica`를 고르면 입력 칸 값에 `고른 샘플: dev-mock-r07-replica`, 목록 글자에 `일본어 · 기준: 차단 · 레플리카`가 나온다. `아이템 정보 1개`를 펴면(근거 보기가 접혀 있으면 `click_text`가 먼저 편다) `しずくの和傘 (item-30988) · 레플리카 불가`와 `여기서는 고칠 수 없어요`가 나온다. 증거는 `scenes/intake-item-info-1-item-info-open.png`다.

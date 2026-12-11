@@ -288,3 +288,79 @@ def test_decorated_sale_name_in_push_is_not_a_typo(push):
     )
     assert report.verdict == "releasable"
     assert flagged(report, "name") == []
+
+
+N01 = load_bundle(DEV / "dev-mock-n01-fullwidth.json")
+N01_MUFFLER = "「ゆきうさぎのマフラー」３０％ＯＦＦ"
+N01_PIERCE = "「こおりの結晶ピアス」１５％ＯＦＦ"
+
+
+def n01_names(old, new, targets=None):
+    """n01 공지에서 old를 new로 바꾸고 판매 아이템 이름을 targets로 바꿔 이름 대조만 돌린다(LLM 없음)."""
+    from agent.name import check_names
+
+    made = copy.deepcopy(N01)
+    notice = made["wording"]["notice"]["ja"]
+    assert old in notice, old
+    made["wording"]["notice"]["ja"] = notice.replace(old, new)
+    for sale, target in zip(
+        made["event_settings"]["sales"], targets or (), strict=False
+    ):
+        if target:
+            sale["target"] = target
+    return [f for f in check_names(made, None) if f.status != "match"]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "targets"),
+    [
+        pytest.param(
+            "「冬のごほうびセール」で",
+            "前回の「秋のごほうびセール」に続き、「冬のごほうびセール」で",
+            None,
+            id="지난 세일 이름",
+        ),
+        pytest.param(
+            N01_PIERCE,
+            N01_PIERCE + "\n次回「春のごほうびセール」もお楽しみに！",
+            None,
+            id="다음 세일 예고",
+        ),
+        pytest.param(
+            N01_MUFFLER,
+            "「ゆきうさぎのマフラー（白）」３０％ＯＦＦ\n"
+            "※「ゆきうさぎのマフラー（黒）」はセール対象外です。",
+            ["ゆきうさぎのマフラー（白）"],
+            id="색만 다른 대상 외 아이템",
+        ),
+        pytest.param(
+            N01_MUFFLER,
+            "「しろねこのマフラー」３０％ＯＦＦ\n※「くろねこのマフラー」は対象外です。",
+            ["しろねこのマフラー"],
+            id="しろ와 くろ",
+        ),
+        pytest.param(
+            N01_PIERCE,
+            "「こおりの結晶ピアス（小）」１５％ＯＦＦ\n"
+            "※「こおりの結晶ピアス（大）」は対象外です。",
+            [None, "こおりの結晶ピアス（小）"],
+            id="크기만 다른 대상 외 아이템",
+        ),
+        pytest.param(
+            N01_PIERCE,
+            "「白い帽子」１５％ＯＦＦ\n※「黒い帽子」は対象外です。",
+            [None, "白い帽子"],
+            id="네 글자 이름",
+        ),
+    ],
+)
+def test_other_real_name_beside_the_sale_name_is_only_a_warning(old, new, targets):
+    """할인 판매 이름과 한 글자 다른 이름이 같은 문구에 맞는 이름과 함께 「」로 적혀 있으면 오타가 아니라
+    다른 이름일 수 있다. 출고는 막지 않고 경고로 알린다."""
+    flagged_names = n01_names(old, new, targets)
+    assert [f.status for f in flagged_names] == ["warning"]
+
+
+def test_sale_name_typo_without_the_right_name_beside_it_stays_critical():
+    [name] = n01_names(N01_MUFFLER, "「ゆきうさぎのマフラ」３０％ＯＦＦ")
+    assert name.status == "critical"

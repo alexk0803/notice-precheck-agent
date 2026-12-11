@@ -107,7 +107,7 @@ CHECK_SCOPE = {
     "rarity": ("문구에 적힌 레어도 ↔ 아이템 정보", "code"),
     "unlock_condition": ("공지 ↔ 설정", "llm"),
     "tag": ("문구에 적힌 해시태그 ↔ 설정의 미션 태그", "code"),
-    "name": ("문구에 적힌 「」 속 이름 ↔ 설정·아이템 정보의 이름", "code"),
+    "name": ("문구에 적힌 「」로 감싼 이름 ↔ 설정·아이템 정보의 이름", "code"),
     "previous_notice": (
         "공지의 특전 머리말 아래 항목 ↔ 이전 공지의 같은 머리말 아래 항목",
         "code",
@@ -116,11 +116,13 @@ CHECK_SCOPE = {
 # 검사 범위 아래의 심각도 안내. 어긋나면 치명적, 대조하지 못하면 확인 불가로 막는다(agent/report.py의 verdict_of).
 # 경고만 내는 검사(agent/report.py의 SEVERITY가 warning인 항목을 대조하는 검사)는 이름을 적는다.
 # 이름 대조는 SEVERITY가 warning이지만 할인 판매의 이름은 agent/name.py가 치명적으로 올려서 따로 적는다.
+# 이전 공지 대조는 SEVERITY가 critical이지만 표기만 바뀐 것 같으면 agent/previous.py가 경고로 낮춰서 따로 적는다.
 # 심각도가 바뀌면 여기도 고친다. 어긋나면 tests/test_app.py가 잡는다
 SCOPE_NOTE = (
     "어긋나거나 대조하지 못한 곳이 있으면 출고를 막아요. "
     "레시피 번호와 레어도는 어긋나도 막지 않고 경고로 알려요. "
     "이름은 할인 판매의 이름이 한 글자 다르면 막고, 그 밖의 이름은 경고로 알려요. "
+    "이전 공지의 특전은 빠지면 막고, 비슷하게 바뀌었으면 경고로 알려요. "
     "어느 쪽을 고칠지는 담당자가 골라요."
 )
 LANG_LABEL = {"ja": "일본어", "ko": "한국어"}
@@ -159,8 +161,8 @@ SETTING_FIELDS = {
     "unlock_condition": ("unlock_conditions", "condition", "해금 조건"),
     "tag": ("missions", "tag", "태그"),
 }
-# 검사가 대조하지만 접수에 칸을 두지 않는 설정 항목. 이름은 판매, 해금 대상, 일정, 이벤트 이름에 흩어져 있고,
-# 한 글자 오타는 대개 문구 쪽을 고친다(agent/name.py)
+# 검사가 대조하지만 접수에 칸을 두지 않는 설정 항목. 이름은 판매, 해금 대상, 일정, 이벤트 이름에 흩어져 있어
+# 칸 하나로 고칠 수 없다. 어느 쪽을 고칠지는 담당자가 고른다(agent/name.py)
 UNEDITED_SETTING_FIELDS = frozenset({"name"})
 # 설정과 아이템 정보 안의 경로(event_settings.sales[0].discount_pct, item_info[0].list_price)에 나오는 칸 이름
 PATH_LABEL = {
