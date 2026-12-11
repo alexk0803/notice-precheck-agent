@@ -12,7 +12,13 @@ from agent import check_bundle, load_bundle
 from agent.llm import DEFAULT_PROVIDER, PROVIDERS, LlmClient
 from agent.wording import original_lang
 from app.limits import DEMO_PROVIDER
-from tools.verify import KNOWN_GAPS_PATH, bundle_paths, load_known_gaps, score_path
+from tools.verify import (
+    KNOWN_GAPS_PATH,
+    Replay,
+    bundle_paths,
+    load_known_gaps,
+    score_path,
+)
 
 DEV_BUNDLES = [path for folder, path in bundle_paths() if folder == "dev"]
 REPRO = {path.stem: path for folder, path in bundle_paths() if folder == "repro"}
@@ -60,6 +66,27 @@ def test_every_saved_response_is_one_the_checks_ask_for():
             check_bundle(load_bundle(path), llm)
             asked |= {f"{folder}/{key}" for key in llm.asked}
     assert saved <= asked
+
+
+@pytest.mark.parametrize("provider", PROVIDERS)
+@pytest.mark.parametrize(
+    "path", [path for _, path in bundle_paths()], ids=lambda p: p.stem
+)
+def test_saved_bundle_replays_without_crash_or_call_failure(path, provider):
+    """개발용과 재현 묶음 모두, 모델마다 저장된 응답으로 돌리면 예외로 끝난 검사(internal)도 호출 실패(call)도 없다.
+
+    검사의 예외와 호출 쪽 예외는 확인 불가로 바뀌어 묶음을 막는다(NFR-06). 재현·확인 불가 묶음은 원래 막혀서
+    판정만 보는 시험은 이것을 놓치므로 여기서 따로 본다. 저장된 응답이 없는 호출(아직 기록하지 않은 한국어 묶음)은
+    기준대로 시험이 건너뛰는 것과 같이 보지 않는다.
+    """
+    llm = Replay(path.parent / "responses", provider)
+    report = check_bundle(load_bundle(path), llm)
+    failed = [
+        f"{f.check}@{f.stage}: {f.reason}"
+        for f in report.findings
+        if f.stage == "internal" or (f.stage == "call" and not llm.not_found)
+    ]
+    assert not failed
 
 
 @pytest.mark.parametrize(("variant", "repro", "verdict"), CASE_VARIANTS)
@@ -117,5 +144,7 @@ def replays_to_expected(path, request, provider: str, gap: str | None):
     if recording_missing and original_lang(load_bundle(path)) == "ko":
         pytest.skip(f"한국어 묶음의 저장된 응답을 아직 기록하지 않음: {score.detail}")
 
+    # 검사가 예외로 끝나도 재현·확인 불가 묶음은 차단이라 기준대로로 남는다. 그래도 새로 생긴 틀림으로 막는다
+    assert not score.internal_error, score.report_text
     # 3.2는 이유 일치를 따로 세지만, 맞던 이유가 틀어지는 것도 새로 생긴 틀림으로 막는다
     assert score.as_expected and score.reason_match is not False, score

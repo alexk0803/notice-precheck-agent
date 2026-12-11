@@ -142,6 +142,28 @@ def test_too_long_wording_clears_old_report(fake):
     assert "2,001자" in refusal.value
 
 
+@pytest.mark.parametrize("name", ["LLM_BUNDLE_SECONDS", "LLM_BUNDLE_TOKENS_GROQ"])
+def test_bad_bundle_limit_shows_error_box_instead_of_crashing(monkeypatch, name):
+    """Secrets에 묶음 상한(LLM_BUNDLE_*)을 잘못 넣어도 화면은 예외로 멈추지 않는다. 검수하지 않고 오류 상자로
+    어느 값이 틀렸는지 알리고, 값을 고치면 다시 검수된다."""
+    monkeypatch.setenv("LLM_MODE", "recorded")
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+    at = check(open_sample("dev-sale-popeye"))
+    assert reasons(at)
+
+    monkeypatch.setenv(name, "sixty")
+    check(at)
+    assert not at.exception
+    [refusal] = at.error
+    assert name in refusal.value and "sixty" in refusal.value
+    assert reasons(at) == []
+
+    monkeypatch.delenv(name)
+    check(at)
+    [verdict] = at.error
+    assert verdict.value.startswith("차단")
+
+
 @pytest.fixture
 def demo(monkeypatch):
     """데모 방식(recorded_or_live)의 기본 공급자(groq) 자리에 가짜 Groq를 끼운다."""

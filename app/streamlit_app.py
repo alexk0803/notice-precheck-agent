@@ -21,6 +21,7 @@ from agent import Report
 from agent.wording import original_lang, original_text
 from app.handling import Decision, Release, bundle_state, finding_key
 from app.limits import (
+    bad_bundle_limits,
     check_within_limits,
     demo_llm,
     show_calls_left,
@@ -510,7 +511,7 @@ with check_tab:
 
     with intake_column:
         if button_slot.button("검수", type="primary", width="stretch"):
-            if refusal := too_long(edited):
+            if refusal := bad_bundle_limits(RESPONSES_DIR) or too_long(edited):
                 forget_report()
                 notes.error(refusal)
             else:

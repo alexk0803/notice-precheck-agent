@@ -20,6 +20,7 @@ from jsonschema.exceptions import best_match
 
 from agent import check_bundle, load_bundle, make_llm
 from agent.__main__ import load_dotenv
+from agent.budget import bundle_limits
 from agent.llm import LlmError, claude_command
 from eval.score import report_markdown, score_bundle
 
@@ -199,6 +200,8 @@ def run_live(collected, run_id):
             "이미 시작했거나 저장한 실행입니다. 같은 실행을 다시 돌리지 않습니다"
         )
     try:
+        # 묶음 상한 환경 변수가 틀리면 첫 묶음에서 회차가 멈추므로 여기서 먼저 읽어 본다
+        bundle_limits("claude")
         claude_command()
         preflight_llm = make_llm(PRIVATE / "preflight", record=False)
         probe = preflight_llm.extract(PREFLIGHT_INSTRUCTION, PREFLIGHT_TEXT)
