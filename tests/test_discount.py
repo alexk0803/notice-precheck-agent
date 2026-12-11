@@ -360,6 +360,28 @@ def test_korean_half_price_counts_as_50(word):
     assert report.verdict == "releasable"
 
 
+def test_korean_half_price_inside_another_word_makes_no_llm_call():
+    """위반액 안의 반액은 할인이 아니다. 세일 설정이 없으면 전처럼 LLM을 부르지 않고 지나간다."""
+    stub = StubLlm()
+    report = check_bundle(
+        bundle("부정 이용이 확인되면 위반액만큼 보상을 회수합니다.", lang="ko"), stub
+    )
+    assert stub.calls == 0
+    assert report.verdict == "releasable"
+
+
+def test_korean_half_price_inside_another_word_is_not_counted_as_50():
+    notice = (
+        "「주말 한정 세일」에서 「동글동글 쿠션 소파」가 30% 할인! 위반액은 회수합니다."
+    )
+    sale = ("주말 한정 세일", "동글동글 쿠션 소파", 30)
+    stub = StubLlm({"claims": [claim(*sale, "30% 할인")]})
+    report = check_bundle(bundle(notice, [sale], lang="ko"), stub)
+    [finding] = findings_of(report, "discount")
+    assert finding.status == "match"
+    assert report.verdict == "releasable"
+
+
 def test_half_price_without_settings_sale_is_checked_and_blocked():
     """공지가 半額라고 하는데 설정에 세일이 없으면 설정이 빠진 것이다. 건너뛰지 않고 막는다(FR-17)."""
     claimed = claim("週末限定セール", "まんまるクッションソファ", 50, "半額")

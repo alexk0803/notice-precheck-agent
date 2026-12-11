@@ -35,8 +35,9 @@ def instruction(language: str) -> str:
 
 INSTRUCTIONS = {lang: instruction(name) for lang, name in LANGUAGE_NAME.items()}
 
-# 숫자 없이 50%를 뜻하는 말. 한국어 원문은 반값·반액이라고 쓴다
-HALF = re.compile(r"半額|반값|반액")
+# 숫자 없이 50%를 뜻하는 말. 한국어 원문은 반값·반액이라고 쓴다.
+# 한국어는 낱말 첫머리에서만 센다. 위반액 안의 반액은 할인이 아니다
+HALF = re.compile(r"半額|(?<![가-힣])(?:반값|반액)")
 # NFKC로 바꾼 공지에서 찾는다. ％와 ＯＦＦ도 여기에 걸린다.
 # notice_rates가 세는 표기는 모두 넣는다. 빠지면 설정에 세일이 없을 때 공지의 할인을 아무도 보지 않는다
 MARKER = re.compile(rf"[%割]|OFF|할인|세일|{HALF.pattern}")
