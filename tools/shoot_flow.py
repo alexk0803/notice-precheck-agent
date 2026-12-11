@@ -319,9 +319,14 @@ def load_scene(name: str) -> dict:
 
 
 def recorded_scenes() -> list[str]:
-    """--scene이 없을 때 돌릴 장면. 저장된 응답으로 띄운 앱에서 도는 것만 고른다."""
+    """--scene이 없을 때 돌릴 장면. 저장된 응답으로 띄운 앱에서 도는 것만 고른다.
+    환경 변수(env)를 따로 주어 띄운 앱에서 도는 장면은 뺀다."""
     names = sorted(p.stem for p in SCENE_DIR.glob("*.json"))
-    return [n for n in names if load_scene(n)["mode"] == "recorded"]
+    return [
+        n
+        for n in names
+        if load_scene(n)["mode"] == "recorded" and not load_scene(n).get("env")
+    ]
 
 
 async def shoot(cdp: Cdp, path: Path):

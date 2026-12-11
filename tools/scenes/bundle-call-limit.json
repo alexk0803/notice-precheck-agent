@@ -1,0 +1,13 @@
+{
+  "about": "묶음 호출 상한을 1번으로 둔 앱(LLM_BUNDLE_CALLS=1)에서 LLM을 두 번 부르는 정상 묶음을 검수하면, 두 번째 검사(해금 조건)는 부르지 않고 확인 불가로 차단된다",
+  "mode": "recorded",
+  "env": {"LLM_BUNDLE_CALLS": "1"},
+  "steps": [
+    ["expect", "저장된 응답"],
+    ["pick", "dev-mock-n06-condition-push"],
+    ["check"],
+    ["expect", "차단 · 치명적 0 · 경고 0 · 확인 불가 1"],
+    ["expect", "이유: 묶음 호출 상한에 닿아 부르지 않음 (묶음 하나에 1번까지, 이 묶음에서 1번 부름)"],
+    ["shoot", "1-limit-reached"]
+  ]
+}

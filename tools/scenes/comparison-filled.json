@@ -1,0 +1,15 @@
+{
+  "about": "비교표 수치 파일이 있으면 칸이 찬다. 검증용 가짜 수치 파일(tools/scenes/fixtures/comparison-sample.json)을 COMPARISON_FILE로 준 앱에서 돈다. 파일에 없는 방법은 미측정으로 남는다",
+  "mode": "recorded",
+  "env": {"COMPARISON_FILE": "tools/scenes/fixtures/comparison-sample.json"},
+  "steps": [
+    ["expect", "저장된 응답"],
+    ["click_text", "비교표"],
+    ["expect", "에이전트 (verify-sample)"],
+    ["expect", "미측정"],
+    ["expect", "LLM 붙여 넣기와 사람은 심각도를 보지 않았고, 에이전트는 심각도까지 맞아야 잡은 것으로 쳤어요."],
+    ["expect", "가장 긴 9.9초"],
+    ["expect", "검증 스킬의 가짜 수치예요. 평가 결과가 아니에요."],
+    ["shoot", "1-filled"]
+  ]
+}

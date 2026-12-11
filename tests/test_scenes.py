@@ -25,12 +25,25 @@ def test_scene_uses_known_steps(name):
     scene = load_scene(name)
     assert scene["about"]
     assert scene["mode"] in ("recorded", "fake")
+    # env는 앱을 띄울 때 줄 환경 변수다(app.py launch --env). 파일을 가리키면 그 파일이 있어야 한다
+    for key, value in scene.get("env", {}).items():
+        assert isinstance(key, str) and isinstance(value, str)
+        if key == "COMPARISON_FILE":
+            assert (SCENE_DIR.parent.parent / value).exists()
 
 
 def test_default_run_leaves_out_fake_scenes():
     names = recorded_scenes()
     assert "ko-winter-sale" in names
     assert "llm-failure" not in names
+
+
+def test_default_run_leaves_out_scenes_that_need_their_own_launch():
+    """env가 있는 장면은 그 환경 변수로 띄운 앱에서만 돈다. 보통 앱에서 모두 돌릴 때 빠진다."""
+    names = recorded_scenes()
+    assert "bad-bundle-limit" not in names
+    assert "bundle-call-limit" not in names
+    assert "comparison-filled" not in names
 
 
 def test_unknown_step_is_refused(tmp_path):

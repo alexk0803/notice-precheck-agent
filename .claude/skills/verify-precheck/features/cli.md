@@ -18,13 +18,14 @@ Preconditions:
 
 - 앱을 띄우지 않아도 된다.
 
-- **리포트.** `app.py cli goldset/dev/dev-ko-winter-sale.json`. `종료 코드 0`, `판정 blocked, 호출 1번`이 나온다. 항목 줄은 다음과 같다.
+- **리포트.** `app.py cli goldset/dev/dev-ko-winter-sale.json`. `종료 코드 0`, `판정 blocked, 호출 1번`이 나온다. 항목 줄은 아홉 줄이고 다음 넷이 들어 있다. 나머지는 기간과 이름의 `match@compare` 줄이다.
   - `match@compare discount`
   - `critical@compare discount: 공지는 30%, 설정은 10%`
   - `match@compare weekday`
   - `critical@compare weekday: 2026-12-25은 금요일인데 목요일로 적힘`
+- **팝아이 세일.** `app.py cli goldset/dev/dev-sale-popeye.json`. `판정 blocked, 호출 1번`, `critical@compare discount: 공지는 30%, 설정은 10%`와 `match@compare name` 두 줄이 나온다. `--mode fake`로 돌리면 `unverifiable@call discount: 모델 호출 실패 (가짜 HTTP 503)`이다.
 - **호출 실패 단계.** `app.py cli goldset/dev/dev-sale-popeye.json --mode fake --fake timeout`. `unverifiable@call discount: 모델 응답 시간 초과 (50초 안에 답이 없음)`가 나온다.
-- **잘못된 입력.** `app.py cli goldset/dev/없는-묶음.json`. 종료 코드 2가 나오고, `.log`의 stderr에 이유가 있다.
+- **잘못된 입력.** `app.py cli goldset/dev/없는-묶음.json`. 종료 코드 2가 나오고, `.log`의 stderr에 이유가 있다. 리포트(`.json`)는 남기지 않는다.
 - **증거.** `.verify/evidence/cli-<시각>/<묶음>.json`(리포트)과 `<묶음>.log`(명령, 종료 코드, stderr)를 남긴다. 판정은 JSON의 `verdict`와 `findings[].stage`로 인용한다.
 
 ## Gotchas
