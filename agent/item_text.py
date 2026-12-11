@@ -1,16 +1,12 @@
 """문구에서 아이템 이름에 붙여 적은 값(레시피 번호, 레어도)을 아이템 정보와 맞추는 공용 부분. LLM은 쓰지 않는다."""
 
-import re
 from collections.abc import Callable, Iterator
 
-from agent.discount import clean, squash
+from agent.name import NAME, known_names, near_name
 from agent.price import item_path
 from agent.report import Finding, Side, mismatch_status
 from agent.weekday import DOCS
-from agent.wording import original_text
-
-# 아이템 이름은 「」나 『』로 감싸 적는다
-NAME = re.compile(r"[「『]([^「」『』\n]+)[」』]")
+from agent.wording import clean, fold, original_text, squash
 
 # 이유에 쓰는 항목 이름
 FIELD_LABEL = {"recipe_no": "레시피 번호", "rarity": "레어도"}
@@ -40,23 +36,27 @@ def check_item_field(
     field: str,
     read: Reader,
 ) -> list[Finding]:
-    """문구에서 읽은 값을 아이템 정보의 같은 칸과 맞춘다. 전각·반각과 공백은 보지 않는다.
+    """문구에서 읽은 값을 아이템 정보의 같은 칸과 맞춘다. 전각·반각, 공백, 장음·물결표의 꼴은 보지 않는다.
 
-    아이템 정보에 없는 이름은 어느 아이템인지 몰라 건너뛴다. 아이템은 있는데 그 칸이 비었으면
-    대조할 근거가 없어 확인 불가다.
+    아이템 정보의 이름과 한 글자만 다르면(agent/name.py의 near_name) 그 아이템으로 이어 대조한다.
+    한 글자 차이는 이름 대조가 짚는다. 그 밖에 아이템 정보에 없는 이름은 어느 아이템인지 몰라 건너뛴다.
+    아이템은 있는데 그 칸이 비었으면 대조할 근거가 없어 확인 불가다.
     """
     items = {
-        squash(clean(item["name"])): (i, item)
+        fold(clean(item["name"])): (i, item)
         for i, item in enumerate(bundle.get("item_info", []))
     }
+    names = known_names(bundle)
     label = FIELD_LABEL[field]
     findings = []
     for doc in DOCS:
         if doc not in bundle["wording"]:
             continue
         for written_name, value, quote in read(original_text(bundle, doc)):
-            if (hit := items.get(squash(clean(written_name)))) is None:
-                continue
+            if (hit := items.get(fold(clean(written_name)))) is None:
+                near = near_name(clean(written_name), names)
+                if near is None or (hit := items.get(fold(near.name))) is None:
+                    continue
             position, item = hit
             name, listed = item["name"], item.get(field)
             sides = (
