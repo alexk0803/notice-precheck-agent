@@ -44,7 +44,7 @@ Preconditions:
 
 ## Gotchas
 
-- `llm-failure`와 `live-limit`은 mode가 fake라 `drive`를 장면 이름 없이 돌리면 빠진다. 이름을 줘서 fake 앱에서 돌린다.
+- `llm-failure`와 `live-limit`은 mode가 fake라 recorded 앱에서 장면 이름 없이 `drive`하면 빠진다. fake 앱에서 장면 이름 없이 `drive`하면 이 둘만 돈다. env 앱도 같은 env의 장면만 돈다.
 - 남은 실제 호출은 접속마다 센다. 장면은 매번 새로 접속하므로 `live-limit` 앞에 다른 장면을 돌려도 5번에서 시작한다.
 - fake 앱과 recorded 앱은 포트가 달라야 한다. 같은 포트로 launch하면 거부된다.
 - `--fake timeout`과 `broken_json`은 근거 행의 이유만 다르고 판정 줄은 같다.

@@ -25,6 +25,7 @@ Preconditions:
 
 - recorded 앱이 8610에 떠 있고 doctor가 `ok`다.
 - 수치가 찬 비교표는 env 앱이 따로 있어야 한다: `app.py launch --port 8612 --env COMPARISON_FILE=tools/scenes/fixtures/comparison-sample.json`. 이 파일은 검증용 가짜 수치다. `eval/results/comparison.json`을 만들거나 고치지 않는다.
+- 읽지 못하는 수치 파일도 env 앱으로 본다: `app.py launch --port 8612 --env COMPARISON_FILE=tools/scenes/fixtures/comparison-broken.json`. 일부러 깨 둔 JSON이다. env 앱은 한 번에 하나라 앞의 env 앱을 stop한 뒤 띄운다.
 
 - **시연 장면 1.** `app.py drive --port 8610 demo-1-black-friday`. 판정 줄이 차례로 바뀐다.
   - 처음: `차단 · 치명적 1 · 경고 0 · 확인 불가 0`, 이유 `공지는 30%, 설정은 10%`
@@ -36,9 +37,11 @@ Preconditions:
   - 사유를 적고 해제: `차단 → 해제됨 · 치명적 0 · 경고 0 · 확인 불가 1`, `해제: 데모 담당자`, 처리 기록의 사유 `운영팀에 할인율 10%를 확인함`
 - **시연 장면 3.** `app.py drive --port 8610 demo-3-comparison`. `비교표` 탭을 누르고 표 머리 `묶음 전체를 LLM에 붙여 넣기`와 `재현 13 중 잡은 수`가 나오기를 기다린다. 칸 값은 보지 않는다. 그래서 수치 파일이 없는 지금(모두 `미측정`)도, 12/12에 파일이 생긴 뒤에도 돈다. 칸이 비었는지 찼는지는 사진과 `.txt`로 따로 본다.
 - **수치가 찬 비교표.** 위 env 앱에서 `app.py drive --port 8612 comparison-filled`. `에이전트 (verify-sample)`, `가장 긴 9.9초`, 남은 방법의 `미측정`, 채점 조건 줄, `검증 스킬의 가짜 수치예요. 평가 결과가 아니에요.`가 나온다. 끝나면 `app.py stop --port 8612`.
+- **읽지 못하는 비교표 파일.** 위 깨진 파일의 env 앱에서 `app.py drive --port 8612 comparison-broken`. 표 머리 `재현 13 중 잡은 수`, 칸의 `미측정`, 표 아래 `비교표 수치 파일을 읽지 못해 미측정으로 둬요.`가 나온다. 끝나면 `app.py stop --port 8612`.
+- **경고 행의 오탐 기각.** `app.py drive --port 8610 recipe-rarity-warning`의 두 번째 묶음(`dev-mock-r05-recipe`)에서 경고 행을 기각한다. 사유 없이 누르면 `오탐으로 기각하려면 사유를 적어 주세요.`, 사유를 적고 누르면 `오탐으로 기각함`, `기각 사유: 공방 레시피 번호는 3174가 맞음`과 처리 기록의 대상 `레시피 번호 · 공지 · ふわふわ雲のソファ · 레시피 번호`가 나온다. 판정 줄은 `출고 가능` 그대로다(→ [검수와 리포트](report.md)).
 - **오탐 기각.** `app.py drive --port 8610 handling-dismiss`. 사유 없이 `오탐으로 기각한다`를 누르면 `오탐으로 기각하려면 사유를 적어 주세요.`, 사유를 적고 누르면 `오탐으로 기각함`, `기각 사유: 이 30%는 다른 세일의 문구라 이 설정과 무관함`, 판정 줄 `차단 → 해제됨 · 치명적 1 · 경고 0 · 확인 불가 0`이 나온다.
 - **증거.** `scenes/demo-1-black-friday-1-blocked.png`부터 `-3-releasable.png`, `scenes/demo-2-unverifiable-release-1-unverifiable.png`부터 `-3-released.png`, `scenes/demo-3-comparison-1-comparison.png`, `scenes/handling-dismiss-2-dismissed.png`를 Read로 본다. 판정 줄과 처리 기록 줄은 `.txt`에서 인용하고, 적은 사유는 `--- 입력 칸 ---`에서 인용한다.
-- **검수 기록 파일(부수 효과).** 장면을 돌린 뒤 증거 폴더의 `review-log/<KST 날짜>.jsonl`을 Read로 읽는다. 경로는 launch가 낸 `검수 기록:` 줄에 있다. 장면마다 새 접속이라 `session`으로 장면을 가른다. 확인할 줄:
+- **검수 기록 파일(부수 효과).** 장면을 돌린 뒤 증거 폴더의 `review-log/<KST 날짜>.jsonl`을 Read로 읽는다. 경로는 launch가 낸 `검수 기록:` 줄에 있다. 장면마다 새 접속이라 장면 하나의 줄은 `session`이 같다. 그런데 `session`은 무작위 id라 이름만 보고 어느 장면인지 모른다. 같은 묶음을 쓰는 장면(`chat-history`와 `demo-1-black-friday`는 둘 다 `dev-sale-popeye`에 `fix_settings` 처리를 남긴다)은 `bundle_id`로도 갈리지 않는다. 그래서 장면 `.txt`의 `처리 기록` 표 시각(`12-11 18:15:33`, KST)과 같은 `at`(`2026-12-11T18:15:33+09:00`)을 가진 처리나 해제 줄을 찾고, 그 줄의 `session`으로 같은 장면의 검수 줄을 모은다. 처리 기록이 없는 장면은 drive가 찍는 장면 순서와 줄 순서로 맞춘다. 확인할 줄:
   - `demo-1-black-friday`: `"kind": "decision"`, `"choice": "fix_settings"`, `"check": "discount"` 줄 하나와, 그 뒤 `"recheck": true`, `"changed": ["event_settings"]`, `"verdict": "releasable"`인 검수 줄
   - `demo-2-unverifiable-release`: `"kind": "unblock"`, `"reason": "운영팀에 할인율 10%를 확인함"`, `"who": "데모 담당자"` 줄
   - `handling-dismiss`: `"choice": "dismiss"`, `"goldset_candidate": true`, `"reason": "이 30%는 다른 세일의 문구라 이 설정과 무관함"` 줄
@@ -49,7 +52,7 @@ Preconditions:
 - 사진은 맨 위로 올려서 찍는다. 처리 기록 표는 검수 봇 칸 맨 아래라 사진에 잘릴 수 있으니 `.txt`로 확인한다.
 - 사유 칸은 Enter로 앱에 넘긴 뒤 버튼을 누른다. 장면의 `fill`이 그렇게 한다.
 - 다시 검수하거나 샘플을 바꾸면 고른 처리와 해제가 비워진다. 처리 기록은 남는다.
-- 처리 기록 표는 앱이 다시 시작하거나 새로 접속하면 사라진다. 장면마다 새로 접속하므로 장면끼리 표가 섞이지 않는다. 검수 기록 파일은 한 실행(launch에서 stop까지)의 모든 장면 줄이 한 파일에 쌓인다. 장면은 `session`과 `bundle_id`로 가른다.
+- 처리 기록 표는 앱이 다시 시작하거나 새로 접속하면 사라진다. 장면마다 새로 접속하므로 장면끼리 표가 섞이지 않는다. 검수 기록 파일은 한 실행(launch에서 stop까지)의 모든 장면 줄이 한 파일에 쌓인다. 장면은 처리 기록 표의 시각과 줄의 `at`을 맞춰 `session`을 찾고 그 `session`으로 가른다(위 "검수 기록 파일"). `bundle_id`만으로는 같은 묶음을 쓰는 장면이 섞인다.
 - 검수 기록 파일은 KST 날짜마다 하나다. 자정을 넘겨 돌리면 파일이 둘이 된다.
 - 띄우는 셸에 `REVIEW_LOG_DIR`이 있어도 launch가 증거 폴더로 덮는다. 저장소 맨 위 `review-log/`에 줄이 생겼으면 이 스킬 밖에서 띄운 앱이 쓴 것이다.
 - 배포 앱에서 처리나 해제를 하면 배포 서버의 검수 기록에 줄이 남는다(→ SKILL.md "배포 주소 몰기").

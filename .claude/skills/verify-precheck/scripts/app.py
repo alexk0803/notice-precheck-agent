@@ -171,6 +171,13 @@ def mismatched(state: dict, scenes: list[str]) -> list[str]:
     return found
 
 
+def scenes_for(state: dict) -> list[str]:
+    """장면 이름 없이 drive할 때 돌릴 장면. 띄운 앱과 호출 방식과 환경 변수가 같은 것만 고른다."""
+    wanted = (state["mode"], state.get("env", {}))
+    names = sorted(p.stem for p in SCENE_DIR.glob("*.json"))
+    return [n for n in names if scene_needs(n) == wanted]
+
+
 def shoot(state: dict, scenes: list[str], out: Path) -> int:
     command = [
         sys.executable,
@@ -300,7 +307,15 @@ def drive(args) -> int:
         for line in wrong:
             print("다른 앱의 장면: " + line)
         return 1
-    return shoot(state, args.scene, REPO / state["evidence"] / "scenes")
+    # 이름이 없으면 이 앱에서 도는 장면만 고른다. 하네스에 빈 목록을 넘기면 보통 recorded 장면을 모두 돌린다
+    scenes = args.scene or scenes_for(state)
+    if not scenes:
+        given = "".join(f" --env {k}={v}" for k, v in state.get("env", {}).items())
+        print(
+            f"이 앱에 맞는 장면이 없다(mode {state['mode']}{given}). 장면 이름을 준다"
+        )
+        return 1
+    return shoot(state, scenes, REPO / state["evidence"] / "scenes")
 
 
 def cli(args) -> int:
@@ -333,7 +348,9 @@ def cli(args) -> int:
         check=False,
     )
     stem = Path(args.bundle).stem
-    (out / f"{stem}.json").write_text(reply.stdout, encoding="utf-8")
+    # 리포트는 검수가 끝났을 때만 남긴다. 실패하면 빈 파일이 리포트처럼 보이므로 .log만 둔다
+    if reply.returncode == 0 and reply.stdout.strip():
+        (out / f"{stem}.json").write_text(reply.stdout, encoding="utf-8")
     (out / f"{stem}.log").write_text(
         f"명령: LLM_MODE={args.mode} {' '.join(command[1:])}\n종료 코드: {reply.returncode}\n"
         f"--- stderr ---\n{reply.stderr}",
@@ -399,7 +416,9 @@ def main(argv=None) -> int:
     sub = commands.add_parser("drive", help="장면을 돌려 캡처와 화면 글자를 남긴다")
     sub.add_argument("--port", type=int, required=True)
     sub.add_argument(
-        "scene", nargs="*", help="tools/scenes/의 장면 이름. 없으면 recorded 장면 모두"
+        "scene",
+        nargs="*",
+        help="tools/scenes/의 장면 이름. 없으면 이 앱의 mode와 env에 맞는 장면 모두",
     )
     sub = commands.add_parser(
         "cli", help="묶음 하나를 CLI로 검수하고 리포트 JSON을 남긴다"
