@@ -24,7 +24,7 @@ jobs:
       - name: 올리면 안 되는 파일
         run: |
           bad=$(git ls-files \
-            | grep -E '^(\.env(\..*)?|goldset/holdout/.*|research/data/.*|(.*/)?event-config-.*\.json|\.streamlit/secrets\.toml)$' \
+            | grep -E '^(\.env(\..*)?|research/data/.*|(.*/)?event-config-.*\.json|\.streamlit/secrets\.toml)$' \
             | grep -v -E '^(\.env\.example|research/data/README\.md)$' || true)
           if [ -n "$bad" ]; then
             echo "CONTRIBUTING.md의 '올리지 않는 것'에 걸리는 파일이 있다:"

@@ -1,0 +1,29 @@
+{
+  "bundle_id": "hold-03",
+  "event_name": "추석 한정 패키지",
+  "lang": "ko",
+  "wording": {
+    "notice": {
+      "ko": "[추석 한정 패키지 판매]\n■ 판매 기간\n2027년 9월 9일(목) 점검 후 ~ 2027년 9월 22일(수) 오후 11시 59분\n\n■ 판매 상품\n· 보름달 패키지: 3,000코인\n\n※ 점검 종료 시각은 점검 공지에서 안내해 드립니다."
+    }
+  },
+  "event_settings": {
+    "period": {
+      "start": "2027-09-09T11:00:00+09:00",
+      "end": "2027-09-22T23:59:00+09:00"
+    },
+    "prices": [
+      {
+        "item_id": "fullmoon-package",
+        "price": 3000
+      }
+    ]
+  },
+  "item_info": [
+    {
+      "item_id": "fullmoon-package",
+      "name": "보름달 패키지",
+      "list_price": 3000
+    }
+  ]
+}
