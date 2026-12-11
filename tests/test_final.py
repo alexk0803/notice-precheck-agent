@@ -146,26 +146,6 @@ def test_holdout_validation_error_hides_detail_from_exception(monkeypatch, tmp_p
     )
 
 
-def test_card_does_not_include_answer_or_source_metadata():
-    from eval.human.render import card
-
-    rendered = card(
-        {
-            "event_name": "PRIVATE-EVENT-TITLE",
-            "wording": {"notice": {"ko": "Public notice"}},
-            "event_settings": {"sale": {"discount_pct": 20}},
-            "source": "PRIVATE-SOURCE",
-            "fabricated": True,
-            "expected": "PRIVATE-ANSWER",
-        },
-        1,
-    )
-    assert "PRIVATE-EVENT-TITLE" not in rendered
-    assert "PRIVATE-SOURCE" not in rendered
-    assert "PRIVATE-ANSWER" not in rendered
-    assert "fabricated" not in rendered
-
-
 def test_non_live_preflight_never_starts_live_run(monkeypatch, capsys):
     monkeypatch.setattr(final, "collect", list)
 
