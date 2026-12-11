@@ -162,6 +162,7 @@ PR과 `main` push마다 `.github/workflows/checks.yml`이 돈다.
   - 방문자 한 명(세션): 실제 호출 검수 5번.
   - 문구 하나: 2,000자.
 - 앱이 하루 횟수를 직접 세지 않는다. Streamlit은 재시작하면 실행 중에 쓴 파일이 남는다는 보장이 없다.
+- 화면은 검수, 처리, 차단 해제를 검수 기록 파일(`review-log/날짜.jsonl`)에 한 줄씩 남긴다(FR-22). 폴더는 `REVIEW_LOG_DIR`로 바꾸고(화면은 `.env`를 읽지 않으니 셸 환경 변수나 Secrets 맨 위에 둔다), 커밋하지 않는다. 배포 앱에서는 재시작하면 사라질 수 있고 내려받는 화면도 없다. 줄의 모양은 구현 계획서 5.5에 있다.
 - 기본 방식은 `recorded`라, Secrets를 바꾸기 전에는 데모가 실제로 호출하지 않는다. Groq의 저장된 응답을 재생하고, 키가 없어도 된다. 실제 호출을 켜려면 팀장이 Streamlit Secrets에 `LLM_MODE = "recorded_or_live"`와 `GROQ_API_KEY`(데모 키)를 넣는다. `LLM_PROVIDER`는 넣지 않는다. 샘플 묶음은 그대로 Groq 응답을 재생하고, 새 문구만 실제로 부른다. Secrets에서 `[표 이름]` 아래가 아닌 맨 위에 둔 값만 앱이 환경 변수로 읽는다. 두 줄이 표 아래에 있으면 배지가 "저장된 응답"에 머문다. 저장하고 Reboot한 뒤 배지가 "저장된 응답, 없으면 실제 호출"로 바뀌었는지 본다. 배포 데모는 12/10부터 켜져 있다.
 - 백업: 로컬에서 `LLM_PROVIDER=claude`로 띄우면 샘플 묶음은 Sonnet 응답을 재생하고, 새 문구는 그 컴퓨터의 `claude -p`로 부른다. 데모 서버에서는 켜지 않는다. 시연 중 Groq 한도 배너가 뜨거나 Groq 호출 실패가 이어지면, 팀장 컴퓨터에서 `LLM_PROVIDER=claude LLM_MODE=recorded_or_live streamlit run app/streamlit_app.py`로 띄워 이어 간다.
 - 상한은 `app/limits.py`에, Groq 하루 한도를 알아보는 규칙(429의 `retry-after`가 호출 시간 상한 50초보다 길다)은 `agent/llm.py`에 있다.
