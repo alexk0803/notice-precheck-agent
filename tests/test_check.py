@@ -18,6 +18,14 @@ KO_WINTER_SALE = [
     claim(KO_SALE, "포근포근 머플러", 20, "「포근포근 머플러」 20% 할인"),
     claim(KO_SALE, "반짝반짝 눈꽃 장갑", 30, "「반짝반짝 눈꽃 장갑」 30% 할인"),
 ]
+# 재현 2026-11-21과 같은 공지의 바른 추출. 저장된 Sonnet 응답과 같다
+BAKERY, POPEYE = "わんわんベーカリー", "わんわんポップアイ"
+OWN_SALE, TIME_SALE = "あなただけのセール", "時間帯タイムセール"
+BLACK_FRIDAY = [
+    claim(OWN_SALE, BAKERY, 30, f"ガチャ「{BAKERY}」は「{OWN_SALE}」で30%OFF。"),
+    claim(TIME_SALE, BAKERY, 20, f"ガチャ「{BAKERY}」は「{TIME_SALE}」で20%OFF。"),
+    claim(OWN_SALE, POPEYE, 30, f"アイテム「{POPEYE}」は「{OWN_SALE}」で30%OFF。"),
+]
 # 12/8 모델 비교에서 정답으로 본 추출 결과. 한국어 묶음은 바른 모델이 돌려줄 값을 적었다.
 # 요일 묶음은 LLM을 부르지 않는다
 CORRECT_CLAIMS = {
@@ -44,6 +52,8 @@ CORRECT_CLAIMS = {
     "dev-ko-winter-sale": KO_WINTER_SALE,
     "dev-ko-winter-sale-fixed": KO_WINTER_SALE,
     "dev-ko-no-rate": [claim(KO_SALE, "포근포근 머플러", None, "특별 할인 중")],
+    "dev-sale-black-friday-fixed": BLACK_FRIDAY,
+    "dev-sale-black-friday-no-settings": BLACK_FRIDAY,
     "dev-mock-r02-discount": [
         claim(
             "スターナイトセール",

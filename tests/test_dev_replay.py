@@ -15,6 +15,13 @@ from app.limits import DEMO_PROVIDER
 from tools.verify import KNOWN_GAPS_PATH, bundle_paths, load_known_gaps, score_path
 
 DEV_BUNDLES = [path for folder, path in bundle_paths() if folder == "dev"]
+REPRO = {path.stem: path for folder, path in bundle_paths() if folder == "repro"}
+# 구현 계획서 3.5의 변형 시험. (변형, 바탕 재현 묶음, 합격선의 판정)
+CASE_VARIANTS = [
+    ("dev-sale-black-friday-fixed", "repro-2026-11-21-black-friday", "releasable"),
+    ("dev-weekday-new-year-fixed", "repro-2026-01-01-weekday", "releasable"),
+    ("dev-sale-black-friday-no-settings", "repro-2026-11-21-black-friday", "blocked"),
+]
 # 저장된 실제 응답으로는 아직 기준대로가 아닌 묶음과 그 이유. 고치면 strict xfail이 알린다
 KNOWN_GAPS = load_known_gaps()
 # 배포 데모는 DEMO_PROVIDER(Groq)의 저장된 응답으로 개발용 묶음을 샘플로 돌리고 기준 답안을 함께 보인다.
@@ -53,6 +60,31 @@ def test_every_saved_response_is_one_the_checks_ask_for():
             check_bundle(load_bundle(path), llm)
             asked |= {f"{folder}/{key}" for key in llm.asked}
     assert saved <= asked
+
+
+@pytest.mark.parametrize(("variant", "repro", "verdict"), CASE_VARIANTS)
+def test_case_variant_meets_pass_line(variant, repro, verdict):
+    """3.5 합격선. 고친 변형은 재현 쌍이 일치로만 나와 출고 가능이고, 설정을 뺀 변형은 재현 쌍마다
+    확인 불가로 막힌다. 저장된 응답만 재생하므로, 응답이 없으면 호출 실패 항목이 나와 실패한다.
+    """
+    [path] = [p for p in DEV_BUNDLES if p.stem == variant]
+    report = check_bundle(
+        load_bundle(path), LlmClient("recorded", path.parent / "responses")
+    )
+    expected = json.loads(
+        REPRO[repro].with_name(f"{repro}.expected.json").read_text(encoding="utf-8")
+    )
+    pairs = {frozenset(s["ref"] for s in p["sides"]) for p in expected["mismatches"]}
+    status = {frozenset(s.ref for s in f.sides): f.status for f in report.findings}
+
+    assert report.verdict == verdict
+    assert not [f for f in report.findings if f.status in ("critical", "warning")]
+    if verdict == "releasable":
+        assert {status.get(p) for p in pairs} == {"match"}
+    else:
+        unverifiable = [f for f in report.findings if f.status == "unverifiable"]
+        shown = {s.ref for f in unverifiable for s in f.sides}
+        assert all(p <= shown for p in pairs)
 
 
 def test_known_gaps_name_dev_bundles():
