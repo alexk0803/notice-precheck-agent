@@ -137,6 +137,10 @@ def test_discounted_price_with_fraction_matches_floor_or_ceiling(price, status):
     )
     _, [finding], _ = run(made, stub)
     assert finding.status == status
+    if status == "critical":
+        assert finding.reason == (
+            f"설정 판매가 {price}은 아이템 정보 정가 999과 다르고, 30%로 계산한 699~700과도 다름"
+        )
 
 
 def test_item_sale_rate_is_the_only_rate_for_that_item():
