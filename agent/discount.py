@@ -35,8 +35,11 @@ def instruction(language: str) -> str:
 
 INSTRUCTIONS = {lang: instruction(name) for lang, name in LANGUAGE_NAME.items()}
 
-# NFKC로 바꾼 공지에서 찾는다. ％와 ＯＦＦ도 여기에 걸린다
-MARKER = re.compile(r"[%割]|OFF|할인|세일")
+# 숫자 없이 50%를 뜻하는 말. 한국어 원문은 반값·반액이라고 쓴다
+HALF = re.compile(r"半額|반값|반액")
+# NFKC로 바꾼 공지에서 찾는다. ％와 ＯＦＦ도 여기에 걸린다.
+# notice_rates가 세는 표기는 모두 넣는다. 빠지면 설정에 세일이 없을 때 공지의 할인을 아무도 보지 않는다
+MARKER = re.compile(rf"[%割]|OFF|할인|세일|{HALF.pattern}")
 RATE = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(%|割)")
 BRACKETED = re.compile(r"「([^」]*)」|『([^』]*)』")
 # 이름 대조로 이은 claim에 남기는 공지의 이름. 원문에 있는지는 이 이름으로 본다
@@ -48,10 +51,11 @@ def sale_key(target, sale_type) -> tuple[str, str]:
 
 
 def notice_rates(notice: str) -> set:
-    """공지에 적힌 할인율을 코드로 직접 센다. 30%와 3割를 모두 퍼센트로 바꾼다."""
-    rates = {
-        float(n) * (10 if unit == "割" else 1) for n, unit in RATE.findall(nfkc(notice))
-    }
+    """공지에 적힌 할인율을 코드로 직접 센다. 30%와 3割를 모두 퍼센트로 바꾸고, 半額(반값·반액)는 50으로 센다."""
+    text = nfkc(notice)
+    rates = {float(n) * (10 if unit == "割" else 1) for n, unit in RATE.findall(text)}
+    if HALF.search(text):
+        rates.add(50.0)
     return {int(r) if r.is_integer() else r for r in rates}
 
 
