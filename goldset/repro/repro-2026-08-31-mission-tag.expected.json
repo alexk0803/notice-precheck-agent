@@ -1,6 +1,6 @@
 {
   "bundle_id": "repro-2026-08-31-mission-tag",
-  "verdict": "releasable",
+  "verdict": "blocked",
   "mismatches": [
     {
       "sides": [
@@ -13,7 +13,7 @@
           "value": "#ポケコロ15周年"
         }
       ],
-      "severity": "warning"
+      "severity": "critical"
     }
   ],
   "missing": [],

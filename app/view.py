@@ -89,6 +89,7 @@ CHECK_LABEL = {
     "recipe_no": "레시피 번호",
     "rarity": "레어도",
     "unlock_condition": "해금 조건",
+    "tag": "태그",
 }
 METHOD_LABEL = {"code": "코드로 판정", "llm": "LLM이 뽑고 코드가 대조"}
 # 검수 전 빈 검수 봇 칸에 적는 검사 범위. 검사마다 무엇과 무엇을 맞춰 보는지와 그 판정 방법(agent/의 각 검사)이다.
@@ -103,6 +104,7 @@ CHECK_SCOPE = {
     "recipe_no": ("문구에 적힌 레시피 번호 ↔ 아이템 정보", "code"),
     "rarity": ("문구에 적힌 레어도 ↔ 아이템 정보", "code"),
     "unlock_condition": ("공지 ↔ 설정", "llm"),
+    "tag": ("문구에 적힌 해시태그 ↔ 설정의 미션 태그", "code"),
 }
 # 검사 범위 아래의 심각도 안내. 어긋나면 치명적, 대조하지 못하면 확인 불가로 막는다(agent/report.py의 verdict_of).
 # 경고만 내는 검사(agent/report.py의 SEVERITY가 warning인 항목을 대조하는 검사)는 이름을 적는다.
@@ -145,6 +147,7 @@ SETTING_FIELDS = {
     "start_date": ("period", "start", "시작 날짜"),
     "end_date": ("period", "end", "끝 날짜"),
     "unlock_condition": ("unlock_conditions", "condition", "해금 조건"),
+    "tag": ("missions", "tag", "태그"),
 }
 # 설정과 아이템 정보 안의 경로(event_settings.sales[0].discount_pct, item_info[0].list_price)에 나오는 칸 이름
 PATH_LABEL = {
@@ -227,12 +230,14 @@ def setting_rows(settings: dict, table: str) -> list[dict]:
 
 
 def setting_row_name(bundle: dict, row: dict) -> str:
-    """설정 줄의 이름. 판매는 "아이템 / 세일", 해금 조건은 그 대상, 아이템 줄은 아이템 정보의 이름이고
-    없으면 item_id, 기간은 "기간"이다."""
+    """설정 줄의 이름. 판매는 "아이템 / 세일", 해금 조건은 그 대상, 미션은 mission_id, 아이템 줄은
+    아이템 정보의 이름이고 없으면 item_id, 기간은 "기간"이다."""
     if "sale_type" in row:
         return f"{row['target']} / {row['sale_type']}"
     if "target" in row:
         return row["target"]
+    if "mission_id" in row:
+        return row["mission_id"]
     if "item_id" not in row:
         return "기간"
     names = {item["item_id"]: item["name"] for item in bundle.get("item_info", [])}
