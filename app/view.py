@@ -2,6 +2,7 @@
 
 import copy
 import json
+import os
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from html import escape
@@ -70,6 +71,16 @@ COMPARISON_COLUMNS = (
     "정상 10 중 잘못 막은 수",
     "확인 불가 3 중 출고 가능으로 낸 수",
     "묶음당 시간",
+)
+# 비교표 수치 파일. 12/12에 eval.paste --score와 eval.comparison이 쓰고, 없으면 칸을 모두 미측정으로 둔다.
+# 시험은 환경 변수 COMPARISON_FILE로 다른 파일을 가리킨다(tests/conftest.py)
+COMPARISON_FILE = (
+    Path(__file__).resolve().parent.parent / "eval" / "results" / "comparison.json"
+)
+COMPARISON_FILE_VAR = "COMPARISON_FILE"
+UNMEASURED = "미측정"
+UNMEASURED_NOTE = (
+    "수치는 12/12 마지막 평가 1회와 사람 비교에서 채워요. 그 전에는 미측정으로 둬요."
 )
 STATUS_LABEL = {
     "critical": "치명적",
@@ -649,3 +660,43 @@ def period_text(period: dict) -> str:
         for k in ("start", "end")
     )
     return f"{start} ~ {end}"
+
+
+def comparison_table(
+    path: Path | None = None,
+) -> tuple[list[dict[str, str]], list[str]]:
+    """비교표 탭의 줄과 표 아래 글. 파일이 없거나 읽지 못하면 네 방법의 칸이 모두 미측정이다.
+
+    파일의 줄은 방법(COMPARISON_ROWS) 순서로 놓고, 모델이 있으면 방법 이름 뒤 괄호에 적는다.
+    한 방법에 줄이 여럿이면(같은 질문을 두 모델로 돌림) 모두 싣는다. 파일에 없는 방법은 미측정 한 줄이다.
+    """
+    path = Path(path or os.environ.get(COMPARISON_FILE_VAR) or COMPARISON_FILE)
+    unmeasured = dict.fromkeys(COMPARISON_COLUMNS, UNMEASURED)
+    empty = [{"방법": method} | unmeasured for method in COMPARISON_ROWS]
+    if not path.exists():
+        return empty, [UNMEASURED_NOTE]
+    try:
+        measured = [
+            (
+                row["method"],
+                f"{row['method']} ({row['model']})"
+                if row.get("model")
+                else row["method"],
+                {c: str(row["cells"].get(c) or UNMEASURED) for c in COMPARISON_COLUMNS},
+                str(row.get("note") or ""),
+            )
+            for row in json.loads(path.read_text(encoding="utf-8"))["rows"]
+            if row["method"] in COMPARISON_ROWS
+        ]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return empty, ["비교표 수치 파일을 읽지 못해 미측정으로 둬요."]
+    rows, notes = [], []
+    for method in COMPARISON_ROWS:
+        found = [m for m in measured if m[0] == method]
+        if not found:
+            rows.append({"방법": method} | unmeasured)
+        for _, label, cells, note in found:
+            rows.append({"방법": label} | cells)
+            if note:
+                notes.append(f"{label}: {note}")
+    return rows, notes

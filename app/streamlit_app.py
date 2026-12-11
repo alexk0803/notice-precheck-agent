@@ -32,8 +32,6 @@ from app.view import (
     CHECK_LABEL,
     CHOICE_HINT,
     CHOICE_LABEL,
-    COMPARISON_COLUMNS,
-    COMPARISON_ROWS,
     DOC_LABEL,
     FLOW_NOW,
     METHOD_LABEL,
@@ -46,6 +44,7 @@ from app.view import (
     bot_line,
     brief_line,
     cards,
+    comparison_table,
     edited_bundle,
     expected_line,
     fix_line,
@@ -585,16 +584,11 @@ with check_tab:
         st.caption(FLOW_NOW[state][1])
 
 with comparison_tab:
-    st.table(
-        [
-            {"방법": row} | dict.fromkeys(COMPARISON_COLUMNS, "미측정")
-            for row in COMPARISON_ROWS
-        ],
-        hide_index=True,
-    )
-    st.caption(
-        "수치는 12/12 마지막 평가 1회와 사람 비교에서 채워요. 그 전에는 미측정으로 둬요."
-    )
+    # 수치 파일(eval/results/comparison.json)은 실행마다 새로 읽어서, 합친 뒤 Reboot 없이 바뀐다
+    comparison_rows, comparison_notes = comparison_table()
+    st.table(comparison_rows, hide_index=True)
+    for note in comparison_notes:
+        st.caption(note)
 
 # 화면 글이 한국어라 문서 언어를 ko로 둔다. Streamlit이 내는 index.html은 lang="en"이라 낭독기가
 # 말소리 언어를 영어로 고른다(WCAG 3.1.1). 스크립트는 이 줄 하나이고 받은 글을 넣지 않는다(#121)
