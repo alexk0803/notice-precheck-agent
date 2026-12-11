@@ -1,0 +1,28 @@
+{
+  "about": "PUSH 시각, 일정, 발송 인원이 맞는 정상 묶음 셋은 출고 가능이다",
+  "mode": "recorded",
+  "steps": [
+    ["expect", "저장된 응답"],
+    ["pick", "dev-mock-n06-condition-push"],
+    ["expect", "고른 샘플: dev-mock-n06-condition-push"],
+    ["check"],
+    ["expect", "막을 곳이 없어요. 내보내도 돼요."],
+    ["click_text", "일치 9건"],
+    ["expect", "PUSH 시각 · PUSH · ひまわり広場ミニゲーム · 시작 시각 19:00"],
+    ["shoot", "1-push-releasable"],
+    ["pick", "dev-mock-n09-schedule-replica"],
+    ["expect", "고른 샘플: dev-mock-n09-schedule-replica"],
+    ["expect", "샘플을 고르고 검수를 누르면 여기에 리포트가 나와요"],
+    ["check"],
+    ["expect", "막을 곳이 없어요. 내보내도 돼요."],
+    ["click_text", "일치 11건"],
+    ["expect", "일정 · 공지 · 常設ガチャ · 일정"],
+    ["shoot", "2-schedule-releasable"],
+    ["pick", "dev-mock-n10-vip-audience"],
+    ["expect", "고른 샘플: dev-mock-n10-vip-audience"],
+    ["expect", "샘플을 고르고 검수를 누르면 여기에 리포트가 나와요"],
+    ["check"],
+    ["expect", "막을 곳이 없어요. 내보내도 돼요."],
+    ["shoot", "3-audience-releasable"]
+  ]
+}

@@ -1,13 +1,14 @@
 """출고 전 검수 화면을 검증용으로 띄우고, 점검하고, 장면을 돌리고, 끈다. 묶음 하나를 CLI로도 검수한다.
 
-    python .claude/skills/verify-precheck/scripts/app.py launch --port 8610 [--mode fake] [--fake timeout]
+    python .claude/skills/verify-precheck/scripts/app.py launch --port 8610 [--mode fake] [--fake timeout] [--env 이름=값 ...]
     python .claude/skills/verify-precheck/scripts/app.py doctor --port 8610
     python .claude/skills/verify-precheck/scripts/app.py drive --port 8610 [장면 ...]
     python .claude/skills/verify-precheck/scripts/app.py cli goldset/dev/dev-ko-winter-sale.json [--mode fake]
     python .claude/skills/verify-precheck/scripts/app.py stop --port 8610
 
 requirements.txt를 깐 Python으로 저장소 맨 위에서 돌린다. 띄운 앱의 상태는 .verify/run/<포트>.json에,
-증거는 .verify/evidence/<실행 id>/에 둔다. stop은 앱을 끄고 상태만 지우며 증거는 남긴다.
+증거는 .verify/evidence/<실행 id>/에 둔다. 앱의 검수 기록(app/review_log.py)도 그 안의 review-log/에 쓰게 한다.
+stop은 앱을 끄고 상태만 지우며 증거는 남긴다.
 """
 
 import argparse
@@ -29,6 +30,16 @@ EVIDENCE_DIR = VERIFY / "evidence"
 WATCHED = ("agent/**/*.py", "app/**/*.py", "goldset/dev/**/*.json")
 MODE_LABEL = {"recorded": "저장된 응답", "fake": "가짜 실패"}
 READY_TIMEOUT = 60
+SCENE_DIR = REPO / "tools" / "scenes"
+# 장면의 결과를 바꾸는 환경 변수. 띄우는 셸에 남은 값이 새지 않게 지우고, --env로 준 것만 넣는다
+SCENE_ENV = (
+    "COMPARISON_FILE",
+    "LLM_PROVIDER",
+    "LLM_BUNDLE_CALLS",
+    "LLM_BUNDLE_TOKENS_CLAUDE",
+    "LLM_BUNDLE_TOKENS_GROQ",
+    "LLM_BUNDLE_SECONDS",
+)
 
 
 def state_path(port: int) -> Path:
@@ -124,6 +135,42 @@ def problems(state: dict) -> list[str]:
     return found
 
 
+def env_pairs(pairs: list[str]) -> dict[str, str]:
+    """--env의 "이름=값"들. 이름이 없거나 =가 없으면 거부한다."""
+    found = {}
+    for pair in pairs:
+        name, sep, value = pair.partition("=")
+        if not sep or not name.strip():
+            raise SystemExit(f"--env는 이름=값이다: {pair}")
+        found[name.strip()] = value
+    return found
+
+
+def scene_needs(name: str) -> tuple[str, dict]:
+    """장면이 바라는 앱의 호출 방식과 환경 변수(장면 파일의 mode와 env)."""
+    path = Path(name)
+    path = path if path.suffix == ".json" else SCENE_DIR / f"{name}.json"
+    scene = json.loads(path.read_text(encoding="utf-8"))
+    return scene["mode"], scene.get("env", {})
+
+
+def mismatched(state: dict, scenes: list[str]) -> list[str]:
+    """띄운 앱과 호출 방식이나 환경 변수가 다른 장면. 그런 앱에서 돌리면 헛돈다."""
+    found = []
+    for name in scenes:
+        mode, env = scene_needs(name)
+        if mode != state["mode"]:
+            found.append(f"{name}: mode {mode}인 앱에서 돈다(이 앱은 {state['mode']})")
+        elif env != state.get("env", {}):
+            given = " ".join(f"--env {k}={v}" for k, v in env.items())
+            found.append(
+                f"{name}: launch {given}로 띄운 앱에서 돈다"
+                if env
+                else f"{name}: launch에 --env를 주지 않은 앱에서 돈다"
+            )
+    return found
+
+
 def shoot(state: dict, scenes: list[str], out: Path) -> int:
     command = [
         sys.executable,
@@ -147,11 +194,19 @@ def launch(args) -> int:
     if port_in_use(args.port):
         print(f"다른 프로그램이 {args.port} 포트를 쓴다. 다른 --port를 고른다")
         return 1
+    extra = env_pairs(args.env)
     run_id = time.strftime("%Y%m%d-%H%M%S") + f"-{args.port}"
     evidence = EVIDENCE_DIR / run_id
     evidence.mkdir(parents=True)
     url = f"http://127.0.0.1:{args.port}/verify-{run_id}"
-    env = {**os.environ, "LLM_MODE": args.mode, "LLM_FAKE": args.fake}
+    review_log = evidence / "review-log"
+    env = {k: v for k, v in os.environ.items() if k not in SCENE_ENV}
+    env |= extra | {
+        "LLM_MODE": args.mode,
+        "LLM_FAKE": args.fake,
+        # 처리와 해제가 남기는 검수 기록을 저장소 맨 위 review-log/가 아니라 이 실행의 증거에 둔다
+        "REVIEW_LOG_DIR": str(review_log),
+    }
     command = [
         sys.executable, "-m", "streamlit", "run", "app/streamlit_app.py",
         "--server.headless", "true",
@@ -180,8 +235,10 @@ def launch(args) -> int:
         "url": url,
         "mode": args.mode,
         "fake": args.fake if args.mode == "fake" else None,
+        "env": extra,
         "run_id": run_id,
         "evidence": str(evidence.relative_to(REPO)),
+        "review_log": str(review_log.relative_to(REPO)),
         "commit": git_head(),
         "started_at": started,
     }
@@ -208,8 +265,10 @@ def launch(args) -> int:
         )
         stop_instance(state)
         return 1
-    print(f"준비됨: {url} (LLM_MODE={args.mode}, 커밋 {state['commit']})")
+    given = "".join(f", {k}={v}" for k, v in extra.items())
+    print(f"준비됨: {url} (LLM_MODE={args.mode}{given}, 커밋 {state['commit']})")
     print(f"증거 폴더: {state['evidence']}")
+    print(f"검수 기록: {Path(state['review_log']) / '<KST 날짜>.jsonl'}")
     return 0
 
 
@@ -221,6 +280,8 @@ def doctor(args) -> int:
     print(
         f"주소 {state['url']}, LLM_MODE={state['mode']}, 띄운 커밋 {state['commit']}, 지금 커밋 {git_head()}"
     )
+    if state.get("env"):
+        print("환경 변수: " + ", ".join(f"{k}={v}" for k, v in state["env"].items()))
     print(f"증거 폴더: {state['evidence']}")
     if found := problems(state):
         for line in found:
@@ -234,6 +295,10 @@ def drive(args) -> int:
     state = read_state(args.port)
     if state is None or problems(state):
         print("doctor가 문제를 낸다. doctor부터 본다")
+        return 1
+    if wrong := mismatched(state, args.scene):
+        for line in wrong:
+            print("다른 앱의 장면: " + line)
         return 1
     return shoot(state, args.scene, REPO / state["evidence"] / "scenes")
 
@@ -322,6 +387,13 @@ def main(argv=None) -> int:
     sub = commands.add_parser("launch", help="앱을 띄우고 첫 화면까지 확인한다")
     sub.add_argument("--port", type=int, required=True)
     with_mode(sub)
+    sub.add_argument(
+        "--env",
+        action="append",
+        default=[],
+        metavar="이름=값",
+        help="앱에 줄 환경 변수. 장면 파일의 env와 같게 준다. 예: --env LLM_BUNDLE_CALLS=0",
+    )
     sub = commands.add_parser("doctor", help="띄운 앱을 몰아도 되는지 본다(읽기만)")
     sub.add_argument("--port", type=int, required=True)
     sub = commands.add_parser("drive", help="장면을 돌려 캡처와 화면 글자를 남긴다")
