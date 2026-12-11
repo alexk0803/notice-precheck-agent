@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 from agent import InvalidBundle, LlmClient, check_bundle, load_bundle
-from agent.llm import RecordingNotFound
+from agent.llm import DEFAULT_PROVIDER, PROVIDERS, RecordingNotFound
 from eval.score import (
     CAUSE_LABEL,
     BundleScore,
@@ -84,8 +84,10 @@ class Notice:
 class Replay(LlmClient):
     """저장된 응답을 재생하고, 없어서 못 찾은 호출을 남긴다."""
 
-    def __init__(self, responses_dir: Path):
-        super().__init__("recorded", responses_dir)
+    def __init__(self, responses_dir: Path, provider: str = DEFAULT_PROVIDER):
+        super().__init__(
+            "recorded", responses_dir, False, provider, PROVIDERS[provider]
+        )
         self.not_found: list[str] = []
 
     def extract(self, instruction, text):
@@ -108,8 +110,10 @@ def bundle_paths(goldset: Path = GOLDSET) -> list[tuple[Folder, Path]]:
     return found
 
 
-def score_path(folder: Folder, path: Path) -> BundleScore:
-    """묶음 하나를 저장된 응답으로 돌려 채점한다."""
+def score_path(
+    folder: Folder, path: Path, provider: str = DEFAULT_PROVIDER
+) -> BundleScore:
+    """묶음 하나를 저장된 응답으로 돌려 채점한다. 응답은 provider 모델의 것을 쓴다(기본은 평가 모델)."""
     bundle_id = path.stem
     try:
         expected = json.loads(
@@ -122,7 +126,7 @@ def score_path(folder: Folder, path: Path) -> BundleScore:
         bundle = load_bundle(path)
     except InvalidBundle as error:
         return not_scored(folder, bundle_id, expected, "invalid_bundle", str(error))
-    llm = Replay(path.parent / "responses")
+    llm = Replay(path.parent / "responses", provider)
     report = check_bundle(bundle, llm)
     if llm.not_found:
         detail = f"저장된 응답 없음 {len(llm.not_found)}건"

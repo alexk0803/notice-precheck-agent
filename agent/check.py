@@ -66,10 +66,14 @@ COVERAGE: dict[str, frozenset[frozenset[tuple[str, str]]]] = {
             )
         }
     ),
+    # 문구의 날짜 ↔ 설정 기간, 그리고 한 문구 안의 기간 시작 ↔ 끝(앞뒤가 바뀌었는지)
     period.CHECK: frozenset(
         frozenset({(doc, f"{role}_date"), ("event_settings", f"{role}_date")})
         for doc in weekday.DOCS
         for role in ("start", "end")
+    )
+    | frozenset(
+        frozenset({(doc, "start_date"), (doc, "end_date")}) for doc in weekday.DOCS
     ),
     recipe.CHECK: frozenset(
         frozenset({(doc, "recipe_no"), ("item_info", "recipe_no")})

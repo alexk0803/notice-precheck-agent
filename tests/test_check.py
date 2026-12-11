@@ -95,9 +95,7 @@ CORRECT_CONDITIONS = {
     ],
 }
 # 값을 바르게 뽑아도 아직 기준 답안대로 판정되지 않는 묶음과 그 이유. 고치면 strict xfail이 알린다
-KNOWN_GAPS = {
-    "dev-mock-n03-hangaku": "半額은 공지에서 센 할인율(notice_rates)에 들어가지 않아 확인 불가가 됨",
-}
+KNOWN_GAPS: dict[str, str] = {}
 DEV_BUNDLES = sorted(p for p in DEV.glob("*.json") if not p.stem.endswith(".expected"))
 
 

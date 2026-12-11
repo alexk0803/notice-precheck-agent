@@ -9,13 +9,20 @@ import pytest
 from coverage_gap import uncovered
 
 from agent import check_bundle, load_bundle
-from agent.llm import PROVIDERS, LlmClient
+from agent.llm import DEFAULT_PROVIDER, PROVIDERS, LlmClient
 from agent.wording import original_lang
+from app.limits import DEMO_PROVIDER
 from tools.verify import KNOWN_GAPS_PATH, bundle_paths, load_known_gaps, score_path
 
 DEV_BUNDLES = [path for folder, path in bundle_paths() if folder == "dev"]
 # 저장된 실제 응답으로는 아직 기준대로가 아닌 묶음과 그 이유. 고치면 strict xfail이 알린다
 KNOWN_GAPS = load_known_gaps()
+# 배포 데모는 DEMO_PROVIDER(Groq)의 저장된 응답으로 개발용 묶음을 샘플로 돌리고 기준 답안을 함께 보인다.
+# 그 응답으로는 아직 기준대로가 아닌 묶음과 그 이유. 지시문을 바꿔야 고칠 수 있어 #61에 남는다
+DEMO_GAPS = {
+    "dev-mock-n02-wari": "한 문장에 아이템 둘이 있으면 두 번째 근거를 원문 그대로 인용하지 않아 확인 불가로 막음(#61)",
+    "dev-mock-u03-max-rate": "最大30%OFF를 두 아이템 모두 30으로 단정해 확인 불가 이유가 기준 답안과 다름(#61)",
+}
 
 
 class AskedFor(LlmClient):
@@ -54,14 +61,25 @@ def test_known_gaps_name_dev_bundles():
 
 @pytest.mark.parametrize("path", DEV_BUNDLES, ids=lambda p: p.stem)
 def test_dev_bundle_replays_to_expected_answer(path, request):
+    gap = KNOWN_GAPS.get(path.stem)
+    replays_to_expected(path, request, DEFAULT_PROVIDER, gap and gap["reason"])
+
+
+@pytest.mark.parametrize("path", DEV_BUNDLES, ids=lambda p: p.stem)
+def test_dev_bundle_replays_to_expected_answer_in_the_demo(path, request):
+    """데모 화면은 판정 옆에 기준 답안을 보인다. 데모 모델의 저장된 응답으로도 둘이 같아야 한다."""
+    replays_to_expected(path, request, DEMO_PROVIDER, DEMO_GAPS.get(path.stem))
+
+
+def replays_to_expected(path, request, provider: str, gap: str | None):
     expected = json.loads(
         path.with_name(f"{path.stem}.expected.json").read_text(encoding="utf-8")
     )
     if missing_checks := uncovered(expected):
         pytest.xfail(f"검사 없음: {', '.join(missing_checks)}")
-    if gap := KNOWN_GAPS.get(path.stem):
-        request.applymarker(pytest.mark.xfail(reason=gap["reason"], strict=True))
-    score = score_path("dev", path)
+    if gap:
+        request.applymarker(pytest.mark.xfail(reason=gap, strict=True))
+    score = score_path("dev", path, provider)
     # 한국어 묶음의 응답은 아직 실제 호출로 기록하지 않았다. 일본어 묶음은 응답이 없으면 실패한다
     recording_missing = any(f.cause == "recording_missing" for f in score.faults)
     if recording_missing and original_lang(load_bundle(path)) == "ko":
