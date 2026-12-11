@@ -1,0 +1,188 @@
+"""이름 대조(1층). 문구의 「」 이름이 묶음 안의 이름과 한 글자만 다르면 짚고, 그 이름으로 이어서 값도 대조한다."""
+
+import copy
+from pathlib import Path
+
+import pytest
+from stub_llm import StubLlm, bundle, claim, findings_of, pair
+
+from agent import check_bundle, load_bundle
+
+DEV = Path(__file__).resolve().parent.parent / "goldset" / "dev"
+WINTER = load_bundle(DEV / "dev-ko-winter-sale-fixed.json")
+RECIPES = load_bundle(DEV / "dev-mock-n05-recipe-rarity.json")
+SALE = "겨울맞이 감사 세일"
+MUFFLER = "포근포근 머플러"
+GLOVES = "반짝반짝 눈꽃 장갑"
+
+
+def winter(old, new, claims):
+    """겨울 세일 공지에서 old를 new로 바꾸고, 모델이 공지의 이름을 그대로 돌려줬다고 친다."""
+    made = copy.deepcopy(WINTER)
+    made["wording"]["notice"]["ko"] = made["wording"]["notice"]["ko"].replace(old, new)
+    return check_bundle(made, StubLlm({"claims": claims}))
+
+
+def winter_claim(item, pct, sale=SALE):
+    return claim(sale, item, pct, f"「{item}」 {pct}% 할인")
+
+
+def flagged(report, check):
+    return [f for f in findings_of(report, check) if f.status != "match"]
+
+
+def test_one_letter_sale_item_typo_is_critical_and_rate_still_compared():
+    report = winter(
+        "머플러",
+        "미플러",
+        [winter_claim("포근포근 미플러", 20), winter_claim(GLOVES, 30)],
+    )
+    assert report.verdict == "blocked"
+    [name] = flagged(report, "name")
+    assert name.status == "critical"
+    assert pair(name) == {
+        ("notice[포근포근 미플러].name", "포근포근 미플러"),
+        (f"event_settings[{MUFFLER}].name", MUFFLER),
+    }
+    assert name.method == "code"
+    # 이름을 이은 뒤 할인율을 대조한다. 미플러 20%와 머플러 20%는 일치다
+    rates = {
+        f.sides[1].ref: (f.status, f.sides[0].value)
+        for f in findings_of(report, "discount")
+    }
+    assert rates == {
+        f"event_settings[{MUFFLER}/{SALE}].discount_pct": ("match", 20),
+        f"event_settings[{GLOVES}/{SALE}].discount_pct": ("match", 30),
+    }
+
+
+def test_one_letter_sale_name_typo_is_critical_and_rates_still_compared():
+    typo = "겨울맞이 감사 새일"
+    report = winter(
+        "감사 세일",
+        "감사 새일",
+        [winter_claim(MUFFLER, 20, typo), winter_claim(GLOVES, 30, typo)],
+    )
+    [name] = flagged(report, "name")
+    assert name.status == "critical"
+    assert pair(name) == {
+        (f"notice[{typo}].name", typo),
+        (f"event_settings[{SALE}].name", SALE),
+    }
+    assert {f.status for f in findings_of(report, "discount")} == {"match"}
+    assert len(findings_of(report, "discount")) == 2
+
+
+def test_one_letter_recipe_item_typo_is_warning_and_recipe_number_compared():
+    made = copy.deepcopy(RECIPES)
+    notice = made["wording"]["notice"]["ja"]
+    made["wording"]["notice"]["ja"] = notice.replace(
+        "ほしくずのオルゴール", "ほしくずのオルコール"
+    ).replace("５０２１", "５０９９")
+    report = check_bundle(made, StubLlm())
+    assert report.verdict == "releasable"
+    [name] = flagged(report, "name")
+    assert name.status == "warning"
+    assert pair(name) == {
+        ("notice[ほしくずのオルコール].name", "ほしくずのオルコール"),
+        ("item_info[ほしくずのオルゴール].name", "ほしくずのオルゴール"),
+    }
+    [recipe] = flagged(report, "recipe_no")
+    assert recipe.status == "warning"
+    assert pair(recipe) == {
+        ("notice[ほしくずのオルゴール].recipe_no", "5099"),
+        ("item_info[ほしくずのオルゴール].recipe_no", "5021"),
+    }
+    # 레어도도 이은 이름으로 대조한다
+    assert {f.status for f in findings_of(report, "rarity")} == {"match"}
+    assert len(findings_of(report, "rarity")) == 2
+
+
+def test_two_letters_apart_stays_unverifiable_as_before():
+    """두 글자 이상 다르면 이름으로 잇지 않는다. 할인율은 지금처럼 확인 불가다(#102)."""
+    report = winter(
+        "장갑",
+        "모자",
+        [winter_claim(MUFFLER, 20), winter_claim("반짝반짝 눈꽃 모자", 30)],
+    )
+    assert flagged(report, "name") == []
+    reasons = [
+        f.reason for f in findings_of(report, "discount") if f.status == "unverifiable"
+    ]
+    assert any(r.startswith("설정에 같은 판매 조건이 없음") for r in reasons)
+
+
+def item(name, recipe_no="2591"):
+    return {"item_id": f"item-{name}", "name": name, "recipe_no": recipe_no}
+
+
+def recipe_report(notice, items):
+    made = bundle(notice)
+    made["item_info"] = list(items)
+    return check_bundle(made, StubLlm())
+
+
+@pytest.mark.parametrize(
+    ("written", "listed"),
+    [
+        pytest.param("星のステッカー2", "星のステッカー1", id="숫자만 다름"),
+        pytest.param("星のステッカーB", "星のステッカーA", id="영문만 다름"),
+        pytest.param("星のステッカー１２", "星のステッカー1", id="전각 숫자를 더함"),
+        pytest.param("ベット", "ベッド", id="네 글자보다 짧음"),
+        pytest.param("星のランタン", "雲のソファー", id="여러 글자 다름"),
+    ],
+)
+def test_names_that_are_another_item_are_not_linked(written, listed):
+    report = recipe_report(f"「{written}」のレシピ番号は2951です。", [item(listed)])
+    assert findings_of(report, "name") == []
+    assert findings_of(report, "recipe_no") == []
+
+
+def test_name_with_several_one_letter_candidates_is_not_linked():
+    report = recipe_report(
+        "「日のランタン」のレシピ番号は2951です。",
+        [item("月のランタン"), item("星のランタン")],
+    )
+    assert findings_of(report, "name") == []
+    assert findings_of(report, "recipe_no") == []
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        pytest.param("ほしくずの オルゴール", id="띄어쓰기"),
+        pytest.param("ほしくずのｵﾙｺﾞｰﾙ", id="반각 가타카나"),
+    ],
+)
+def test_spacing_and_width_differences_are_the_same_name(written):
+    report = recipe_report(
+        f"「{written}」のレシピ番号は5021です。", [item("ほしくずのオルゴール", "5021")]
+    )
+    assert {f.status for f in findings_of(report, "name")} == {"match"}
+    [recipe] = findings_of(report, "recipe_no")
+    assert recipe.status == "match"
+
+
+def test_unlock_target_typo_is_warning():
+    made = bundle("「ひみつの花畑ルーム」はランク10以上で解放されます。")
+    made["event_settings"]["unlock_conditions"] = [
+        {"target": "ひみつの花園ルーム", "condition": "ランク10以上"}
+    ]
+    report = check_bundle(made, StubLlm({"claims": []}))
+    [name] = flagged(report, "name")
+    assert name.status == "warning"
+    assert name.sides[1].ref == "event_settings[ひみつの花園ルーム].name"
+
+
+def test_dev_and_repro_bundles_have_no_name_typo():
+    """지금 개발용·재현 묶음에는 한 글자 오타가 없다. 이름 대조는 판정을 바꾸지 않는다."""
+    from agent import LlmClient
+
+    root = DEV.parent
+    for folder in ("dev", "repro"):
+        llm = LlmClient("recorded", root / folder / "responses")
+        for path in sorted((root / folder).glob("*.json")):
+            if path.stem.endswith(".expected"):
+                continue
+            report = check_bundle(load_bundle(path), llm)
+            assert flagged(report, "name") == [], path.stem

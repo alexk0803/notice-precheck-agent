@@ -1,6 +1,6 @@
 {
   "bundle_id": "dev-mock-r08-vip-perk",
-  "verdict": "releasable",
+  "verdict": "blocked",
   "mismatches": [
     {
       "sides": [
@@ -13,7 +13,7 @@
           "value": "限定アバターフレーム／ログインボーナス2倍／専用ラウンジへの入室"
         }
       ],
-      "severity": "warning"
+      "severity": "critical"
     }
   ],
   "missing": [],

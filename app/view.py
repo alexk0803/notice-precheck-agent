@@ -90,6 +90,8 @@ CHECK_LABEL = {
     "rarity": "레어도",
     "unlock_condition": "해금 조건",
     "tag": "태그",
+    "name": "이름",
+    "previous_notice": "이전 공지 항목",
 }
 METHOD_LABEL = {"code": "코드로 판정", "llm": "LLM이 뽑고 코드가 대조"}
 # 검수 전 빈 검수 봇 칸에 적는 검사 범위. 검사마다 무엇과 무엇을 맞춰 보는지와 그 판정 방법(agent/의 각 검사)이다.
@@ -105,6 +107,14 @@ CHECK_SCOPE = {
     "rarity": ("문구에 적힌 레어도 ↔ 아이템 정보", "code"),
     "unlock_condition": ("공지 ↔ 설정", "llm"),
     "tag": ("문구에 적힌 해시태그 ↔ 설정의 미션 태그", "code"),
+    "name": (
+        "문구의 「」 이름 ↔ 판매·아이템 정보·해금 대상·일정·이벤트 이름(한 글자 오타)",
+        "code",
+    ),
+    "previous_notice": (
+        "공지의 머리말 아래 항목 ↔ 이전 공지의 같은 머리말 아래 항목",
+        "code",
+    ),
 }
 # 검사 범위 아래의 심각도 안내. 어긋나면 치명적, 대조하지 못하면 확인 불가로 막는다(agent/report.py의 verdict_of).
 # 경고만 내는 검사(agent/report.py의 SEVERITY가 warning인 항목을 대조하는 검사)는 이름을 적는다.
@@ -112,6 +122,7 @@ CHECK_SCOPE = {
 SCOPE_NOTE = (
     "어긋나거나 대조하지 못한 곳이 있으면 출고를 막아요. "
     "레시피 번호와 레어도는 어긋나도 막지 않고 경고로 알려요. "
+    "이름은 할인 판매의 이름이 한 글자 틀리면 막고, 그 밖의 이름은 경고로 알려요. "
     "어느 쪽을 고칠지는 담당자가 골라요."
 )
 LANG_LABEL = {"ja": "일본어", "ko": "한국어"}
@@ -136,6 +147,7 @@ FIELD_LABEL = {
     "privilege": "특전",
     "audience_condition": "발송 조건",
     "audience_count": "발송 인원",
+    "name": "이름",
 }
 # 접수에서 고치는 설정 칸. 검사가 대조하는 설정 항목(ref의 항목)마다 하나이고,
 # 값은 (설정의 표, 그 줄의 칸, 칸 이름표의 끝)이다. 기간은 줄이 하나인 표로 본다.
@@ -149,6 +161,9 @@ SETTING_FIELDS = {
     "unlock_condition": ("unlock_conditions", "condition", "해금 조건"),
     "tag": ("missions", "tag", "태그"),
 }
+# 검사가 대조하지만 접수에 칸을 두지 않는 설정 항목. 이름은 판매, 해금 대상, 일정, 이벤트 이름에 흩어져 있고,
+# 한 글자 오타는 대개 문구 쪽을 고친다(agent/name.py)
+UNEDITED_SETTING_FIELDS = frozenset({"name"})
 # 설정과 아이템 정보 안의 경로(event_settings.sales[0].discount_pct, item_info[0].list_price)에 나오는 칸 이름
 PATH_LABEL = {
     "event_settings": "설정",
@@ -164,6 +179,11 @@ PATH_LABEL = {
     "missions": "미션",
     "items": "아이템",
     "replica_allowed": "레플리카 허용",
+    # 이름 대조(agent/name.py)가 적는 이름의 자리
+    "target": "대상",
+    "sale_type": "세일 이름",
+    "label": "이름",
+    "event_name": "이벤트 이름",
 }
 
 
@@ -604,7 +624,7 @@ def item_line(item: dict) -> str:
     fields = (
         f"{FIELD_LABEL[k]} {value_text(k, v)}"
         for k, v in item.items()
-        if k in FIELD_LABEL
+        if k in FIELD_LABEL and k != "name"
     )
     return " · ".join((f"{item['name']} ({item['item_id']})", *fields))
 

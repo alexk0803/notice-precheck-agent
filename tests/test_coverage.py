@@ -84,7 +84,7 @@ def test_every_finding_is_within_its_check_coverage():
             id="시작 날짜와 설정의 끝 날짜",
         ),
         pytest.param(
-            ("notice[VIP特典].privilege", "previous_notice[VIP特典].privilege"),
+            ("push[ほたる夜市].start_time", "event_settings[ほたる夜市].start_time"),
             set(),
             id="아직 검사가 없는 항목",
         ),
@@ -120,7 +120,7 @@ def test_every_finding_is_within_its_check_coverage():
             id="레어도의 빠진 곳 하나",
         ),
         pytest.param(
-            ("previous_notice[VIP特典].privilege",),
+            ("audience_summary[任命トーク].audience_count",),
             set(),
             id="검사가 없는 빠진 곳 하나",
         ),

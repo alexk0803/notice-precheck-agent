@@ -20,6 +20,7 @@ from app.view import (
     PATH_LABEL,
     SCOPE_NOTE,
     SETTING_FIELDS,
+    UNEDITED_SETTING_FIELDS,
     expected_line,
     load_expected,
     load_samples,
@@ -128,7 +129,8 @@ def test_popeye_blocked_then_settings_fixed_is_releasable(recorded):
     assert not at.error
     [verdict] = at.success
     assert verdict.value == "차단 → 출고 가능"
-    assert at.expander[-1].label == "일치 1건"
+    # 할인율 1건과 이름 2건(「あなただけのセール」, 「わんわんポップアイ」)
+    assert at.expander[-1].label == "일치 3건"
 
 
 def test_weekday_fixed_in_notice_is_releasable(recorded):
@@ -359,7 +361,7 @@ def test_every_checked_setting_has_an_intake_control():
         for doc, field in shape
         if doc == "event_settings"
     }
-    assert checked == set(SETTING_FIELDS)
+    assert checked - UNEDITED_SETTING_FIELDS == set(SETTING_FIELDS)
 
 
 def test_japanese_sample_shows_translation_and_language(recorded):
