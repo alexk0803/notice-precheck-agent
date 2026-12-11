@@ -82,6 +82,11 @@ UNMEASURED = "미측정"
 UNMEASURED_NOTE = (
     "수치는 12/12 마지막 평가 1회와 사람 비교에서 채워요. 그 전에는 미측정으로 둬요."
 )
+# 수치가 하나라도 있으면 표 아래 첫 줄에 낸다. 채점 조건이 달라서 심사자가 표와 함께 읽는다(구현 계획서 3.4·3.6)
+COMPARISON_CONDITION_NOTE = (
+    "LLM 붙여 넣기와 사람은 심각도를 보지 않았고, "
+    "에이전트는 심각도까지 맞아야 잡은 것으로 쳤어요."
+)
 STATUS_LABEL = {
     "critical": "치명적",
     "unverifiable": "확인 불가",
@@ -690,7 +695,9 @@ def comparison_table(
         ]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return empty, ["비교표 수치 파일을 읽지 못해 미측정으로 둬요."]
-    rows, notes = [], []
+    if not measured:
+        return empty, [UNMEASURED_NOTE]
+    rows, notes = [], [COMPARISON_CONDITION_NOTE]
     for method in COMPARISON_ROWS:
         found = [m for m in measured if m[0] == method]
         if not found:

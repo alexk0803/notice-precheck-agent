@@ -13,15 +13,24 @@ from pathlib import Path
 import pytest
 
 from agent import load_bundle
-from eval import paste
+from eval import final, paste
 from eval.human.tally import card_places, place_key
 
 ROOT = Path(__file__).resolve().parent.parent
 REPRO = ROOT / "goldset" / "repro"
 BUILD_PLAN = ROOT / "docs" / "build-plan.md"
+FINAL_MD = ROOT / "eval" / "FINAL.md"
 SECRET = "SECRET-HOLDOUT"
 
-# 가짜 claude. 받은 것을 FAKE_PASTE_LOG에 한 줄씩 적고 FAKE_PASTE_REPLY를 답으로 낸다.
+
+def plan_section_3_6() -> str:
+    """구현 계획서 3.6(LLM 붙여 넣기 비교)만."""
+    plan = BUILD_PLAN.read_text(encoding="utf-8")
+    return plan.split("### 3.6 ", 1)[1].split("\n## ", 1)[0]
+
+
+# 가짜 claude. 받은 것과 넘겨받은 ANTHROPIC·CLAUDE 환경 변수 이름을 FAKE_PASTE_LOG에 한 줄씩 적는다.
+# 사전 확인(자료가 FAKE_PREFLIGHT_TEXT)에는 FAKE_PREFLIGHT_REPLY를, 그 밖에는 FAKE_PASTE_REPLY를 답으로 낸다.
 # 문구에 FAIL-ME가 있거나 FAKE_PASTE_FAIL=all이면 실패로 끝난다
 FAKE_CLI = r"""
 import json, os, sys
@@ -36,16 +45,21 @@ seen = {
     "cwd_files": sorted(os.listdir(os.getcwd())),
     "cwd": str(Path(os.getcwd()).resolve()),
     "question_folder": str(question.parent.resolve()),
+    "env_keys": sorted(k for k in os.environ if k.startswith(("ANTHROPIC", "CLAUDE"))),
 }
 with open(os.environ["FAKE_PASTE_LOG"], "a", encoding="utf-8") as log:
     log.write(json.dumps(seen, ensure_ascii=False) + "\n")
 failed = "FAIL-ME" in stdin or os.environ.get("FAKE_PASTE_FAIL") == "all"
 model = args[args.index("--model") + 1]
+if stdin == os.environ.get("FAKE_PREFLIGHT_TEXT"):
+    answer = os.environ.get("FAKE_PREFLIGHT_REPLY", '{"status":"ok"}')
+else:
+    answer = os.environ.get("FAKE_PASTE_REPLY", "[]")
 out = {
     "type": "result",
     "subtype": "error_during_execution" if failed else "success",
     "is_error": failed,
-    "result": "" if failed else os.environ.get("FAKE_PASTE_REPLY", "[]"),
+    "result": "" if failed else answer,
     "usage": {"input_tokens": 10, "output_tokens": 5},
     "total_cost_usd": 0.01,
     "modelUsage": {model: {}},
@@ -70,6 +84,7 @@ def fake_claude(monkeypatch, tmp_path):
     log = tmp_path / "calls.jsonl"
     monkeypatch.setenv("CLAUDE_CLI", str(cli))
     monkeypatch.setenv("FAKE_PASTE_LOG", str(log))
+    monkeypatch.setenv("FAKE_PREFLIGHT_TEXT", final.PREFLIGHT_TEXT)
     monkeypatch.setenv("LLM_MODE", "live")
     monkeypatch.setattr(paste, "load_dotenv", lambda: None)
 
@@ -173,10 +188,26 @@ def test_two_questions_are_fixed_in_the_build_plan_word_for_word():
         assert all(j in question for j in ("어긋남", "확인 불가", "문제 없음"))
 
 
-def test_models_are_the_agent_model_and_the_stronger_one():
+def test_models_are_the_agent_model_and_the_strongest_one_claude_p_can_pick():
+    """더 센 모델은 CONTRIBUTING.md "평가"의 "claude -p로 고를 수 있는 가장 센 모델"이다.
+
+    12/10 모델 비교(구현 계획서 2.1)가 이 계정의 claude -p로 부를 수 있다고 확인한 Fable 5.2다.
+    12/12에는 v1.0 worktree에서 고치지 않고 돌리므로, 팀장이 붙여 넣는 명령과 문서가 코드와 같아야 한다.
+    """
     assert paste.SAME_MODEL == "claude-sonnet-5-5"
-    assert paste.STRONGER_MODEL == "claude-opus-5-5"
+    assert paste.STRONGER_MODEL == "claude-fable-5-2"
     assert paste.MODELS == (paste.SAME_MODEL, paste.STRONGER_MODEL)
+    steps = FINAL_MD.read_text(encoding="utf-8")
+    section = plan_section_3_6()
+    for model in paste.MODELS:
+        assert f"--model {model}" in steps
+        assert f"`{model}`" in section
+    assert "claude-opus-5-5" not in steps + section
+    assert "이름이 없어" not in section
+
+
+def test_time_cap_in_the_build_plan_is_the_one_the_code_uses():
+    assert f"한 번의 시간 상한은 {paste.CALL_SECONDS}초다" in plan_section_3_6()
 
 
 def material_places(text):
@@ -236,6 +267,21 @@ def test_notice_only_material_has_wording_but_no_tables_or_previous_notice():
 def test_empty_table_is_shown_as_empty_like_the_card():
     rarity = load_bundle(REPRO / "repro-2025-12-01-rarity.json")
     assert "## 설정\n값이 없어요." in paste.material(rarity, "bundle")
+
+
+def test_lines_are_numbered_up_to_the_longer_of_original_and_translation():
+    """카드는 원문과 대역 가운데 긴 쪽까지 번호를 붙인다. 대역이 더 길어도 번호가 카드와 같다."""
+    bundle = {
+        "bundle_id": "dev-longer-translation",
+        "event_name": "x",
+        "wording": {
+            "notice": {"ja": "一行目\n二行目", "ko": "첫 줄\n둘째 줄\n셋째 줄"}
+        },
+    }
+    text = paste.material(bundle, "notice")
+    assert "공지 3줄: " in text.splitlines()
+    assert "셋째" not in text
+    assert material_places(text) == set(card_places(bundle))
 
 
 # ---- 실행: 실제 호출 막음
@@ -298,6 +344,183 @@ def test_same_run_name_is_never_run_again(fake_claude, tmp_path):
     assert fake_claude() == []
 
 
+def test_unsafe_run_name_calls_nothing(fake_claude, tmp_path):
+    finish_final_runs(tmp_path / "results")
+    with pytest.raises(paste.PasteError, match="실행 이름"):
+        paste.run_paste(
+            small_set(tmp_path),
+            "../paste-a",
+            paste.SAME_MODEL,
+            private=tmp_path / "private",
+            results=tmp_path / "results",
+        )
+    assert fake_claude() == []
+    assert not (tmp_path / "paste-a").exists()
+
+
+def test_old_daily_results_or_a_stopped_run_do_not_open_the_gate(fake_claude, tmp_path):
+    """마지막 평가가 아닌 결과 파일에도 '## 성공 기준'이 있다(eval/results/2026-12-09.md).
+
+    eval.final이 쓴 마지막 평가 결과(첫 줄 '# <날짜> 마지막 평가 <회차>'와 성공 기준)만 문을 연다.
+    """
+    results = tmp_path / "results"
+    results.mkdir()
+    (results / "2026-12-09.md").write_text(
+        "# 2026-12-09 평가 결과\n\n## 성공 기준\n\n- 재현 사고를 기준대로 잡은 수: 3/13\n",
+        encoding="utf-8",
+    )
+    # 머리말만 쓰고 멈춘 회차
+    (results / "2026-12-12-a1.md").write_text(
+        "# 2026-12-12 마지막 평가 2026-12-12-a1\n\n- 모델: claude-sonnet-5-5\n",
+        encoding="utf-8",
+    )
+    # 다른 회차의 결과를 이름만 바꿔 둔 파일
+    (results / "2026-12-12-a2.md").write_text(
+        "# 2026-12-12 마지막 평가 2026-12-12-a3\n\n## 성공 기준\n\n- 1분 이내 검수: 26/26\n",
+        encoding="utf-8",
+    )
+    collected = small_set(tmp_path)
+    for run_id in ("2026-12-09", "2026-12-12-a1", "2026-12-12-a2"):
+        with pytest.raises(paste.PasteError, match=run_id):
+            paste.run_paste(
+                collected,
+                "paste-a",
+                paste.SAME_MODEL,
+                private=tmp_path / "private",
+                results=results,
+                after=[run_id],
+            )
+        with pytest.raises(paste.PasteError, match=run_id):
+            paste.score_run(
+                collected,
+                "paste-a",
+                private=tmp_path / "private",
+                results=results,
+                after=[run_id],
+                comparison=results / "comparison.json",
+            )
+    assert fake_claude() == []
+    assert not (results / "comparison.json").exists()
+
+
+def test_score_main_does_not_take_a_daily_result_as_a_final_run(monkeypatch):
+    """저장소의 12/9 결과를 --after-runs로 줘도 가린 묶음을 읽지 않는다."""
+
+    def must_not_read():
+        raise AssertionError("가린 묶음을 읽었다")
+
+    monkeypatch.setattr(paste, "collect", must_not_read)
+    assert "\n## 성공 기준\n" in (paste.RESULTS / "2026-12-09.md").read_text(
+        encoding="utf-8"
+    )
+    with pytest.raises(SystemExit, match="2026-12-09"):
+        paste.main(["--score", "paste-a", "--after-runs", "2026-12-09"])
+
+
+def test_run_main_checks_live_mode_before_reading_any_bundle(tmp_path, monkeypatch):
+    monkeypatch.setenv("LLM_MODE", "fake")
+    monkeypatch.setattr(paste, "load_dotenv", lambda: None)
+    monkeypatch.setattr(paste, "RESULTS", tmp_path / "results")
+    monkeypatch.setattr(paste, "PRIVATE", tmp_path / "private")
+    finish_final_runs(tmp_path / "results")
+
+    def must_not_read():
+        raise AssertionError("가린 묶음을 읽었다")
+
+    monkeypatch.setattr(paste, "collect", must_not_read)
+    with pytest.raises(SystemExit, match="LLM_MODE=live"):
+        paste.main(["--run-id", "paste-a", "--model", paste.STRONGER_MODEL])
+
+
+def test_unexpected_error_shows_only_its_kind(tmp_path, monkeypatch, capsys):
+    """오류 글에 가린 묶음의 이름이나 글이 섞일 수 있어서 화면에는 오류 종류만 낸다."""
+    monkeypatch.setattr(paste, "RESULTS", tmp_path / "results")
+    finish_final_runs(tmp_path / "results")
+    monkeypatch.setattr(paste, "collect", list)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError(f"{SECRET} 묶음을 읽다 멈춤")
+
+    monkeypatch.setattr(paste, "score_run", boom)
+    with pytest.raises(SystemExit) as stop:
+        paste.main(["--score", "paste-a"])
+    assert str(stop.value.code) == "멈췄다: RuntimeError"
+    shown = capsys.readouterr()
+    assert SECRET not in shown.out + shown.err
+
+
+def test_each_model_runs_once_even_under_another_run_name(
+    fake_claude, tmp_path, monkeypatch
+):
+    """모델마다 실행 하나다. 다른 이름으로 같은 모델을 다시 돌려 앞 실행을 대체하지 않는다."""
+    monkeypatch.setenv("FAKE_PASTE_REPLY", reply(("문제 없음",)))
+    results, private = tmp_path / "results", tmp_path / "private"
+    finish_final_runs(results)
+    # 마지막 평가 회차의 manifest에도 같은 모델이 있지만 붙여 넣기 실행이 아니다
+    (private / "2026-12-12-a1").mkdir(parents=True)
+    (private / "2026-12-12-a1" / "manifest.json").write_text(
+        json.dumps({"run_id": "2026-12-12-a1", "model": paste.SAME_MODEL}),
+        encoding="utf-8",
+    )
+    collected = small_set(tmp_path)
+    paste.run_paste(
+        collected, "paste-a", paste.SAME_MODEL, private=private, results=results
+    )
+    calls = len(fake_claude())
+
+    with pytest.raises(paste.PasteError, match="paste-a"):
+        paste.run_paste(
+            collected, "paste-b", paste.SAME_MODEL, private=private, results=results
+        )
+    assert len(fake_claude()) == calls
+    assert not (private / "paste-b").exists()
+    # 다른 모델은 돈다
+    paste.run_paste(
+        collected, "paste-c", paste.STRONGER_MODEL, private=private, results=results
+    )
+    assert len(fake_claude()) == calls * 2
+
+
+def test_bundle_that_cannot_be_pasted_stops_before_any_call(
+    fake_claude, tmp_path, monkeypatch
+):
+    """자료는 부르기 전에 모두 만든다. 중간에 멈춰 다시 돌릴 수 없는 반쪽 실행을 남기지 않는다."""
+    finish_final_runs(tmp_path / "results")
+    real = paste.material
+
+    def material(bundle, mode):
+        if bundle["event_name"] == SECRET:
+            raise KeyError("ja")
+        return real(bundle, mode)
+
+    monkeypatch.setattr(paste, "material", material)
+    with pytest.raises(KeyError):
+        paste.run_paste(
+            small_set(tmp_path),
+            "paste-a",
+            paste.SAME_MODEL,
+            private=tmp_path / "private",
+            results=tmp_path / "results",
+        )
+    assert fake_claude() == []
+    assert not (tmp_path / "private" / "paste-a").exists()
+
+
+def test_preflight_must_answer_ok(fake_claude, tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_PREFLIGHT_REPLY", "잠시 후 다시 시도해 주세요.")
+    finish_final_runs(tmp_path / "results")
+    with pytest.raises(paste.PasteError, match="사전 확인"):
+        paste.run_paste(
+            small_set(tmp_path),
+            "paste-a",
+            paste.SAME_MODEL,
+            private=tmp_path / "private",
+            results=tmp_path / "results",
+        )
+    assert len(fake_claude()) == 1
+    assert not (tmp_path / "private" / "paste-a").exists()
+
+
 def test_failed_preflight_leaves_no_run(fake_claude, tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_PASTE_FAIL", "all")
     finish_final_runs(tmp_path / "results")
@@ -320,6 +543,9 @@ def test_run_calls_once_per_bundle_and_question_and_writes_only_private(
     fake_claude, tmp_path, capsys, monkeypatch
 ):
     monkeypatch.setenv("FAKE_PASTE_REPLY", reply(("문제 없음",)))
+    # .env에서 읽은 API 키나 바깥 Claude Code 세션의 설정이 CLI로 넘어가면 API 키로 과금되거나 답이 바뀐다
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    monkeypatch.setenv("CLAUDE_EFFORT", "max")
     results = tmp_path / "results"
     finish_final_runs(results)
     before = sorted(p.name for p in results.iterdir())
@@ -343,6 +569,10 @@ def test_run_calls_once_per_bundle_and_question_and_writes_only_private(
         assert args[args.index("--tools") + 1] == ""
         assert "--strict-mcp-config" in args
         assert "--no-session-persistence" in args
+        # 사용자·로컬 설정(~/.claude)을 읽지 않는다
+        assert args[args.index("--setting-sources") + 1] == "project"
+        assert "ANTHROPIC_API_KEY" not in call["env_keys"]
+        assert "CLAUDE_EFFORT" not in call["env_keys"]
         # 빈 폴더에서 돌고, 그 폴더에는 질문 파일 하나만 있다
         assert call["cwd"] == call["question_folder"]
         assert len(call["cwd_files"]) == 1
@@ -364,6 +594,7 @@ def test_run_calls_once_per_bundle_and_question_and_writes_only_private(
     )
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["model"] == paste.STRONGER_MODEL
+    assert manifest["call_seconds"] == paste.CALL_SECONDS
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", manifest["date"])
     assert set(manifest["questions"]) == {"notice", "bundle"}
     answer = json.loads(
@@ -426,7 +657,17 @@ def test_answer_is_read_from_a_json_array_even_inside_a_code_fence():
     assert (line.other_ref, line.other_value) == ("S3", "40")
     assert paste.parse_answer("잘 모르겠어요") is None
     assert paste.parse_answer(reply(("글쎄요",))) is None
+    assert paste.parse_answer("[]") is None
     assert paste.judgment_of(paste.parse_answer(reply(("문제없음",)))) == "문제 없음"
+
+
+def test_answer_is_found_even_with_bracketed_notes_before_or_after_it():
+    """질문은 배열 앞뒤에 글을 쓰지 말라고 하지만, 대괄호가 든 머리말이나 덧붙임이 와도 배열을 찾는다."""
+    ok = reply(("문제 없음",))
+    before = "[참고] 아래가 답이에요.\n" + ok
+    after = ok + "\n\n참고: [1] 위 판단은 문구만 본 것이에요."
+    for text in (before, after, f"[1] {ok} [2]"):
+        assert paste.judgment_of(paste.parse_answer(text)) == "문제 없음"
 
 
 # 모델이 바르게 답했을 때의 줄. 위치는 사람 카드 번호다
@@ -550,6 +791,32 @@ def test_missing_pair_or_wrong_value_is_not_caught():
     ]
 
 
+def test_quoting_the_line_that_holds_both_sides_is_not_enough():
+    """요일 쌍은 요일(水)과 날짜(2026-01-01)가 공지 한 줄에 같이 있어서, 그 줄만 옮겨도 두 쪽이 맞는다.
+
+    그때는 답의 다른 쪽이 그 날짜를 가리켜야 잡은 것이다. 다른 값을 가리켰으면 무엇과 견줬는지 사람이 본다.
+    """
+    wd = "repro-2026-01-01-weekday"
+    period = "開催期間：1/1(水)～1/5(日)"
+    assert statuses(wd, ("어긋남", "공지 3줄", period, "공지 5줄", "1/6")) == [
+        "check",
+        "check",
+    ]
+    assert statuses(
+        wd, ("어긋남", "공지 3줄", period, "S1", "2026-01-02T00:00:00+09:00")
+    ) == ["check", "check"]
+    # 다른 쪽이 그 날짜를 가리키면 잡은 것이다
+    assert statuses(wd, ("어긋남", "공지 3줄", "1/1(水)", "S1", "2026-01-01")) == [
+        "found",
+        "missed",
+    ]
+    # 한 쌍을 잡은 줄은 다른 쌍의 확인 필요로 쓰지 않는다
+    assert statuses(wd, ("어긋남", "공지 3줄", period, "S1", "2026-01-01")) == [
+        "found",
+        "missed",
+    ]
+
+
 # ---- 채점 명령
 
 
@@ -651,13 +918,77 @@ def test_score_counts_like_the_human_comparison_and_fills_the_table(tmp_path, ca
     }
     assert bundle["cells"]["재현 13 중 잡은 수"] == "1"
     assert bundle["cells"]["정상 10 중 잘못 막은 수"] == "0"
-    assert bundle["cells"]["확인 불가 3 중 출고 가능으로 낸 수"] == "0"
+    # 답이 없는 묶음은 0으로 세지 않은 것이 칸에 보인다
+    assert bundle["cells"]["확인 불가 3 중 출고 가능으로 낸 수"] == "0 (답 못 읽음 1)"
     assert "답을 읽지 못한 묶음 1" in bundle["note"]
     assert "2026-12-12" in bundle["note"]
     out = capsys.readouterr().out
     assert SECRET not in out and "secret-holdout" not in out
     assert SECRET not in comparison.read_text(encoding="utf-8")
     assert (tmp_path / "private" / "paste-a" / "scores.json").exists()
+
+
+def test_unreadable_answers_are_shown_in_the_cells_not_counted_as_zero(
+    tmp_path, capsys
+):
+    """답을 하나도 읽지 못하면 칸이 '0'만으로 보여 잘 한 것처럼 읽힌다. 칸마다 읽지 못한 수를 붙인다."""
+    prose = "자료를 봤어요. 특별히 틀린 곳은 없어 보여요."
+    collected = run_with_answers(
+        tmp_path,
+        {("notice", i): prose for i in range(3)}
+        | {("bundle", i): "[참고] 문구만 봤어요.\n" + OK for i in range(3)},
+    )
+    results = tmp_path / "results"
+    finish_final_runs(results)
+    comparison = results / "comparison.json"
+    paste.score_run(
+        collected,
+        "paste-a",
+        private=tmp_path / "private",
+        results=results,
+        comparison=comparison,
+    )
+    rows = {
+        row["method"]: row["cells"]
+        for row in json.loads(comparison.read_text(encoding="utf-8"))["rows"]
+    }
+    assert list(rows["공지만 LLM에 붙여 넣기"].values())[:3] == [
+        "0 (답 못 읽음 1)",
+        "0 (답 못 읽음 1)",
+        "0 (답 못 읽음 1)",
+    ]
+    # 머리말이 붙어도 읽어서, 확인 불가 묶음에 문제 없음이라 한 것이 그대로 센다
+    assert list(rows["묶음 전체를 LLM에 붙여 넣기"].values())[:3] == ["0", "0", "1"]
+    assert SECRET not in capsys.readouterr().out
+
+
+def test_reason_match_counts_only_lines_that_point_at_the_missing_place(
+    tmp_path, capsys
+):
+    """확인 불가 묶음의 빠진 곳은 공지의 할인율이다. 공지를 가리키면 이유 일치, 설정을 가리키면 아니다."""
+    collected = run_with_answers(
+        tmp_path,
+        {
+            ("notice", 2): reply(
+                ("확인 불가", "공지 1줄", "セール", "", "", "할인율 없음")
+            ),
+            ("bundle", 2): reply(("확인 불가", "S1", "5", "", "", "판매가 하나뿐")),
+        },
+    )
+    results = tmp_path / "results"
+    finish_final_runs(results)
+    paste.score_run(
+        collected,
+        "paste-a",
+        private=tmp_path / "private",
+        results=results,
+        comparison=results / "comparison.json",
+    )
+    out = capsys.readouterr().out
+    [notice] = [line for line in out.splitlines() if line.startswith("- 공지만:")]
+    [bundle] = [line for line in out.splitlines() if line.startswith("- 묶음 전체:")]
+    assert "이유 일치 1/1" in notice
+    assert "이유 일치 0/1" in bundle
 
 
 def test_review_decisions_settle_pairs_the_script_cannot(tmp_path, capsys):

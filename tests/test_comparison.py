@@ -10,6 +10,11 @@ from eval import comparison, final
 UNMEASURED_NOTE = (
     "수치는 12/12 마지막 평가 1회와 사람 비교에서 채워요. 그 전에는 미측정으로 둬요."
 )
+# 구현 계획서 3.4·3.6의 조건 차이. 수치가 있으면 심사자가 표와 함께 읽는다
+CONDITION_NOTE = (
+    "LLM 붙여 넣기와 사람은 심각도를 보지 않았고, "
+    "에이전트는 심각도까지 맞아야 잡은 것으로 쳤어요."
+)
 
 
 def test_without_file_every_cell_stays_unmeasured(tmp_path):
@@ -17,6 +22,10 @@ def test_without_file_every_cell_stays_unmeasured(tmp_path):
     assert [r["방법"] for r in rows] == list(COMPARISON_ROWS)
     assert all(r[c] == "미측정" for r in rows for c in COMPARISON_COLUMNS)
     assert notes == [UNMEASURED_NOTE]
+    # 줄이 없는 파일도 수치가 없으니 조건 차이를 내지 않는다
+    empty = tmp_path / "empty.json"
+    empty.write_text('{"rows": []}', encoding="utf-8")
+    assert CONDITION_NOTE not in comparison_table(empty)[1]
 
 
 def test_rows_in_file_fill_cells_in_method_order(tmp_path):
@@ -39,7 +48,7 @@ def test_rows_in_file_fill_cells_in_method_order(tmp_path):
         path,
         "공지만 LLM에 붙여 넣기",
         ["5", "2", "0", "중앙값 15.0초, 가장 긴 31.0초"],
-        model="claude-opus-5-5",
+        model="claude-fable-5-2",
         note="2026-12-12",
     )
     # 같은 방법·모델 줄은 새 값으로 바꾼다
@@ -55,7 +64,7 @@ def test_rows_in_file_fill_cells_in_method_order(tmp_path):
     assert [r["방법"] for r in rows] == [
         "사람",
         "공지만 LLM에 붙여 넣기 (claude-sonnet-5-5)",
-        "공지만 LLM에 붙여 넣기 (claude-opus-5-5)",
+        "공지만 LLM에 붙여 넣기 (claude-fable-5-2)",
         "묶음 전체를 LLM에 붙여 넣기",
         "에이전트 (claude-sonnet-5-5)",
     ]
@@ -69,6 +78,7 @@ def test_rows_in_file_fill_cells_in_method_order(tmp_path):
     assert all(rows[0][c] == "미측정" for c in COMPARISON_COLUMNS)
     assert "에이전트 (claude-sonnet-5-5): 마지막 평가 2026-12-12-a1" in notes
     assert UNMEASURED_NOTE not in notes
+    assert notes[0] == CONDITION_NOTE
 
 
 def test_unreadable_file_shows_unmeasured_and_says_so(tmp_path):

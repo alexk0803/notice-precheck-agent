@@ -4,9 +4,9 @@
     python -m eval.paste --score 2026-12-12-paste-sonnet
 
 --run-id는 재현 13과 가린 13을 질문 둘(공지만, 묶음 전체)로 한 번씩 claude -p에 붙여 넣는다(모두 52번).
-LLM_MODE=live일 때만 부르고, 같은 실행 이름은 다시 돌리지 않는다. 답은 eval/private/<run-id>/에만 쓴다.
+LLM_MODE=live일 때만 부르고, 같은 실행 이름과 같은 모델은 다시 돌리지 않는다. 답은 eval/private/<run-id>/에만 쓴다.
 --score는 답을 기준 답안과 쌍·값으로 채점하고(구현 계획서 3.4) 비교표 수치 파일에 합계 두 줄을 쓴다.
-둘 다 마지막 평가 세 회차의 공개 결과가 있어야 돈다. 화면에는 개수만 내고 가린 묶음의 이름과 글은 내지 않는다.
+둘 다 eval.final이 쓴 마지막 평가 세 회차의 결과가 있어야 돈다. 화면에는 개수만 내고 가린 묶음의 이름과 글은 내지 않는다.
 """
 
 import argparse
@@ -42,14 +42,17 @@ RESULTS = REPO / "eval" / "results"
 KST = timezone(timedelta(hours=9), "KST")
 
 # 에이전트와 같은 모델과, claude -p로 고를 수 있는 가장 센 모델(CONTRIBUTING.md "평가").
-# 문서가 가장 센 모델의 이름을 정하지 않아서 12/11에 claude-opus-5-5로 둔다. 바꾸려면 이 줄만 고친다
+# 12/10 모델 비교(구현 계획서 2.1)가 이 계정의 claude -p로 부를 수 있다고 확인한 Fable 5.2다
 SAME_MODEL = PROVIDERS["claude"]
-STRONGER_MODEL = "claude-opus-5-5"
+STRONGER_MODEL = "claude-fable-5-2"
 MODELS = (SAME_MODEL, STRONGER_MODEL)
-# 마지막 평가 세 회차(eval/FINAL.md). 이 공개 결과가 모두 있어야 실행과 채점이 돈다
+# 마지막 평가 세 회차(eval/FINAL.md). eval.final이 쓴 이 회차들의 결과가 모두 있어야 실행과 채점이 돈다
 FINAL_RUNS = ("2026-12-12-a1", "2026-12-12-a2", "2026-12-12-a3")
-# 붙여 넣기 한 번의 시간 상한(초). 에이전트의 호출 상한(50초)보다 길게 둬서 상한 때문에 답을 잃지 않는다
-CALL_SECONDS = 300
+# 붙여 넣기 한 번의 시간 상한(초). 에이전트의 호출 상한(50초)보다 길게 둬서 상한 때문에 답을 잃지 않는다.
+# Fable 5.2는 생각이 늘 켜져 있어 한 번이 몇 분 걸릴 수 있다(구현 계획서 3.6)
+CALL_SECONDS = 600
+# manifest.json의 종류. 마지막 평가(eval.final)의 manifest와 가른다
+RUN_KIND = "eval.paste"
 
 MODES = {"notice": "공지만", "bundle": "묶음 전체"}
 METHOD = {"notice": COMPARISON_ROWS[1], "bundle": COMPARISON_ROWS[2]}
@@ -241,15 +244,26 @@ def paste_call(
 # ---- 막음
 
 
+def is_final_result(text: str, run_id: str) -> bool:
+    """eval.final이 끝까지 돌고 쓴 그 회차의 공개 결과인가.
+
+    첫 줄이 eval.final.summary의 '# <날짜> 마지막 평가 <회차>'이고 성공 기준이 있어야 한다.
+    매일 평가 결과(eval/results/2026-12-09.md)에도 '## 성공 기준'이 있어서 첫 줄까지 본다.
+    """
+    first = text.lstrip("\ufeff").split("\n", 1)[0].rstrip()
+    title = rf"# \d{{4}}-\d{{2}}-\d{{2}} 마지막 평가 {re.escape(run_id)}"
+    return bool(re.fullmatch(title, first)) and "\n## 성공 기준\n" in text
+
+
 def missing_final_runs(results: Path, run_ids) -> list[str]:
-    """공개 결과(eval/results/<run-id>.md)에 성공 기준이 없는 마지막 평가 회차."""
+    """eval.final이 쓴 공개 결과(eval/results/<run-id>.md)가 없는 마지막 평가 회차."""
     missing = []
     for run_id in run_ids:
         try:
             text = (Path(results) / f"{run_id}.md").read_text(encoding="utf-8")
         except OSError:
             text = ""
-        if "\n## 성공 기준\n" not in text:
+        if not is_final_result(text, run_id):
             missing.append(run_id)
     return missing
 
@@ -261,7 +275,8 @@ def check_final_runs(results: Path, run_ids):
     if missing:
         raise PasteError(
             "가린 묶음이 들어 있어 마지막 평가 세 회차가 끝난 뒤에만 돈다."
-            f" 공개 결과가 없는 회차: {', '.join(missing)}"
+            " eval.final이 쓴 마지막 평가 결과(첫 줄 '# <날짜> 마지막 평가 <회차>'와"
+            f" 성공 기준)가 없는 회차: {', '.join(missing)}"
         )
 
 
@@ -298,6 +313,46 @@ def answer_path(root: Path, mode: str, folder: str, bundle_path: Path) -> Path:
     return root / "answers" / mode / folder / f"{bundle_path.stem}.json"
 
 
+def runs_of_model(private: Path, model: str) -> list[str]:
+    """private 아래에서 이 모델로 시작한 붙여 넣기 실행의 이름. 마지막 평가 회차의 manifest는 빼고 본다."""
+    found = []
+    for manifest in sorted(Path(private).glob("*/manifest.json")):
+        try:
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (
+            isinstance(data, dict)
+            and data.get("kind") == RUN_KIND
+            and data.get("model") == model
+        ):
+            found.append(manifest.parent.name)
+    return found
+
+
+def first_json(text: str, opener: str):
+    """글에서 opener('['나 '{')로 시작해 JSON으로 읽히는 값을 앞에서부터 하나씩 낸다."""
+    decoder = json.JSONDecoder()
+    for match in re.finditer(re.escape(opener), text):
+        try:
+            yield decoder.raw_decode(text, match.start())[0]
+        except ValueError:
+            continue
+
+
+def unfenced(reply: str) -> str:
+    """코드 울타리(```)를 벗긴 답 글."""
+    return re.sub(r"^```[^\n]*\n|\n?```\s*$", "", (reply or "").strip())
+
+
+def preflight_ok(reply: str) -> bool:
+    """사전 확인의 답이 {"status":"ok"}인가. 앞뒤 글과 코드 울타리는 건너뛴다."""
+    return any(
+        isinstance(data, dict) and data.get("status") == "ok"
+        for data in first_json(unfenced(reply), "{")
+    )
+
+
 # ---- 실행
 
 
@@ -322,16 +377,30 @@ def run_paste(
         raise PasteError(
             "이미 시작했거나 저장한 실행이다. 같은 실행 이름은 다시 돌리지 않는다"
         )
+    earlier = runs_of_model(private, model)
+    if earlier:
+        # 모델마다 실행 하나다. 다른 이름으로 다시 돌려 앞 실행을 대체하지 않는다(구현 계획서 3.6)
+        raise PasteError(
+            f"{model}로 시작한 붙여 넣기 실행이 이미 있다: {', '.join(earlier)}."
+            " 같은 모델은 다시 돌리지 않고, 멈췄으면 까닭을 결과에 적는다"
+        )
+    # 자료는 부르기 전에 모두 만든다. 중간에 멈춰 다시 돌릴 수 없는 반쪽 실행을 남기지 않는다
+    pasted = [
+        (mode, entry, material(entry[3], mode)) for mode in MODES for entry in collected
+    ]
     try:
         probe = paste_call(model, PREFLIGHT_INSTRUCTION, PREFLIGHT_TEXT, timeout=120)
     except LlmError as error:
         raise PasteError(f"Claude 사전 확인 실패: {error}") from None
     if not probe["ok"]:
         raise PasteError(f"Claude 사전 확인 실패: {probe['error']}")
+    if not preflight_ok(probe["reply"]):
+        raise PasteError('Claude 사전 확인 실패: 답이 {"status":"ok"}가 아니다')
 
     root.mkdir(parents=True)
     started = datetime.now(KST)
     manifest = {
+        "kind": RUN_KIND,
         "run_id": run_id,
         "model": model,
         "date": started.date().isoformat(),
@@ -348,24 +417,20 @@ def run_paste(
         "inputs": input_digests(collected),
     }
     write_json(root / "manifest.json", manifest)
-    total, failed = len(MODES) * len(collected), 0
-    done = 0
-    for mode in MODES:
-        for folder, path, _, bundle, _ in collected:
-            text = material(bundle, mode)
-            record = {
-                "mode": mode,
-                "folder": folder,
-                "bundle_id": path.stem,
-                "model": model,
-                "started_at": datetime.now(KST).isoformat(timespec="seconds"),
-                "material": text,
-            }
-            record |= paste_call(model, QUESTIONS[mode], text)
-            write_json(answer_path(root, mode, folder, path), record)
-            done += 1
-            failed += not record["ok"]
-            print(f"붙여 넣기 {done}/{total}", flush=True)
+    total, failed = len(pasted), 0
+    for done, (mode, (folder, path, _, _, _), text) in enumerate(pasted, start=1):
+        record = {
+            "mode": mode,
+            "folder": folder,
+            "bundle_id": path.stem,
+            "model": model,
+            "started_at": datetime.now(KST).isoformat(timespec="seconds"),
+            "material": text,
+        }
+        record |= paste_call(model, QUESTIONS[mode], text)
+        write_json(answer_path(root, mode, folder, path), record)
+        failed += not record["ok"]
+        print(f"붙여 넣기 {done}/{total}", flush=True)
     manifest |= {
         "finished_at": datetime.now(KST).isoformat(timespec="seconds"),
         "calls": total,
@@ -402,19 +467,8 @@ def cell(item: dict, key: str) -> str:
     return "" if value is None else str(value).strip()
 
 
-def parse_answer(reply: str) -> tuple[AnswerLine, ...] | None:
-    """모델 답에서 JSON 배열을 읽는다. 코드 울타리(```)와 앞뒤 글은 건너뛴다. 판단을 하나도 못 읽으면 None."""
-    text = re.sub(r"^```[^\n]*\n|\n?```\s*$", "", (reply or "").strip())
-    data = None
-    try:
-        data = json.loads(text)
-    except ValueError:
-        start, end = text.find("["), text.rfind("]")
-        if 0 <= start < end:
-            try:
-                data = json.loads(text[start : end + 1])
-            except ValueError:
-                data = None
+def answer_lines(data) -> tuple[AnswerLine, ...] | None:
+    """JSON 값 하나를 답 줄로. 판단을 하나도 못 읽으면 None."""
     if isinstance(data, dict):
         data = next(
             (v for v in data.values() if isinstance(v, list)),
@@ -435,6 +489,24 @@ def parse_answer(reply: str) -> tuple[AnswerLine, ...] | None:
         if isinstance(item, dict)
     )
     return lines if any(line.judgment for line in lines) else None
+
+
+def parse_answer(reply: str) -> tuple[AnswerLine, ...] | None:
+    """모델 답에서 JSON 배열을 읽는다. 판단을 하나도 못 읽으면 None.
+
+    코드 울타리(```)와 앞뒤 글은 건너뛴다. '[참고]'나 '[1]'처럼 대괄호가 든 글이 앞뒤에 와도
+    '['마다 JSON을 읽어 보고, 판단이 든 첫 배열을 쓴다.
+    """
+    text = unfenced(reply)
+    try:
+        whole = [json.loads(text)]
+    except ValueError:
+        whole = []
+    for data in (*whole, *first_json(text, "[")):
+        lines = answer_lines(data)
+        if lines:
+            return lines
+    return None
 
 
 def judgment_of(lines) -> str | None:
@@ -586,24 +658,34 @@ def side_fit(side: dict, ref: str, value: str) -> str:
     return "none"
 
 
-FIT_RANK = {"full": 3, "value": 2, "place": 1, "none": 0}
-
-
-def line_fits(pair: dict, line: AnswerLine) -> list[str]:
-    """기준 쌍의 두 쪽마다, 답 한 줄의 두 쪽 가운데 가장 잘 맞는 것."""
-    answer_sides = (
-        (line.wording_ref, line.wording_value),
-        (line.other_ref, line.other_value),
-    )
-    return [
-        max((side_fit(side, r, v) for r, v in answer_sides), key=FIT_RANK.get)
-        for side in pair["sides"]
-    ]
-
-
 def unsure(fits: list[str]) -> bool:
     """사람이 정할 줄. 한 쪽은 맞고 다른 쪽은 값이 글이라 못 견줬거나, 값은 둘 다 맞는데 위치가 다르다."""
     return "none" not in fits and ("full" in fits or all(f == "value" for f in fits))
+
+
+def line_status(pair: dict, line: AnswerLine) -> str:
+    """답 한 줄이 기준 쌍 하나를 hit(잡음), unsure(사람이 정함), none(못 맞힘) 가운데 무엇으로 맞히는가.
+
+    기준 두 쪽은 답의 서로 다른 두 쪽(문구 쪽, 대조 쪽)에 맞춘다. 요일 쌍처럼 기준 두 쪽이 공지 한 줄에
+    같이 있으면 답의 한 쪽이 두 쪽을 함께 맞힌다. 그때는 답의 다른 쪽 값이 기준 값 하나와 같아야 잡은 것이고,
+    비었거나 다르면 무엇과 견줬는지 모르니 사람이 정한다(구현 계획서 3.6).
+    """
+    sides = pair["sides"]
+    answer = (
+        (line.wording_ref, line.wording_value),
+        (line.other_ref, line.other_value),
+    )
+    fit = [[side_fit(side, ref, value) for ref, value in answer] for side in sides]
+    crossed = ([fit[0][0], fit[1][1]], [fit[0][1], fit[1][0]])
+    if any(all(f == "full" for f in fits) for fits in crossed):
+        return "hit"
+    for one in (0, 1):
+        if fit[0][one] == fit[1][one] == "full":
+            other = answer[1 - one][1]
+            if any(value_matches(other, side["value"]) for side in sides):
+                return "hit"
+            return "unsure"
+    return "unsure" if any(unsure(fits) for fits in crossed) else "none"
 
 
 def pair_statuses(pairs, lines) -> list[str]:
@@ -613,14 +695,13 @@ def pair_statuses(pairs, lines) -> list[str]:
     한 줄이 두 쌍을 맞혀도 둘 다 잡은 것으로 친다. 어느 쌍을 맞힌 줄은 다른 쌍의 확인 필요로 쓰지 않는다.
     """
     lines = list(lines)
-    fits = [[line_fits(pair, line) for line in lines] for pair in pairs]
-    hit = [[all(f == "full" for f in fl) for fl in row] for row in fits]
-    used = {j for row in hit for j, ok in enumerate(row) if ok}
+    status = [[line_status(pair, line) for line in lines] for pair in pairs]
+    used = {j for row in status for j, s in enumerate(row) if s == "hit"}
     statuses = []
-    for i, row in enumerate(fits):
-        if any(hit[i]):
+    for row in status:
+        if "hit" in row:
             statuses.append("found")
-        elif any(j not in used and unsure(fl) for j, fl in enumerate(row)):
+        elif any(s == "unsure" and j not in used for j, s in enumerate(row)):
             statuses.append("check")
         else:
             statuses.append("missed")
@@ -780,11 +861,27 @@ def review_rows(results, collected, decisions) -> list[list[str]]:
     return rows
 
 
+PENDING_NOTE, UNREAD_NOTE = "확인 필요", "답 못 읽음"
+
+
+def count_cell(count: int, *notes: tuple[str, int]) -> str:
+    """'3' 또는 '3 (확인 필요 1, 답 못 읽음 2)'. 0인 메모는 붙이지 않는다."""
+    shown = [f"{name} {n}" for name, n in notes if n]
+    return f"{count}" + (f" ({', '.join(shown)})" if shown else "")
+
+
 def mode_cells(results) -> tuple[list[str], dict]:
-    """비교표 네 칸과 화면에 낼 그 밖의 수."""
-    caught = sum(r.caught for r in results)
-    pending = sum(r.pending for r in results)
+    """비교표 네 칸과 화면에 낼 그 밖의 수.
+
+    답을 읽지 못한 묶음은 어느 수에도 들지 않아서, 칸마다 그 종류에서 읽지 못한 수를 붙인다.
+    붙이지 않으면 답을 하나도 못 읽어도 '잘못 막은 수 0'처럼 잘 한 것으로 보인다.
+    """
     unverifiable = [r for r in results if r.kind == "unverifiable"]
+
+    def unread(kind):
+        return sum(r.judgment is None for r in results if r.kind == kind)
+
+    pending = sum(r.pending for r in results)
     extra = {
         "확인 필요": pending,
         "답을 읽지 못한 묶음": sum(r.judgment is None for r in results),
@@ -792,9 +889,17 @@ def mode_cells(results) -> tuple[list[str], dict]:
         "이유 일치": f"{sum(bool(r.reason_match) for r in unverifiable)}/{len(unverifiable)}",
     }
     cells = [
-        f"{caught}" + (f" (확인 필요 {pending})" if pending else ""),
-        str(sum(r.false_block for r in results)),
-        str(sum(r.released for r in results)),
+        count_cell(
+            sum(r.caught for r in results),
+            (PENDING_NOTE, pending),
+            (UNREAD_NOTE, unread("repro")),
+        ),
+        count_cell(
+            sum(r.false_block for r in results), (UNREAD_NOTE, unread("normal"))
+        ),
+        count_cell(
+            sum(r.released for r in results), (UNREAD_NOTE, unread("unverifiable"))
+        ),
         time_cell(r.elapsed_seconds for r in results if r.call_ok),
     ]
     return cells, extra
