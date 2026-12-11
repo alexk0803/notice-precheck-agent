@@ -1,0 +1,8 @@
+{
+  "bundle_id": "hold-10",
+  "verdict": "blocked",
+  "mismatches": [],
+  "missing": [
+    "audience_summary[ゆず湯の日プレゼント].audience_condition"
+  ]
+}

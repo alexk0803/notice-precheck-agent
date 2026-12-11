@@ -1,0 +1,56 @@
+{
+  "bundle_id": "hold-04",
+  "event_name": "ちよがみ茶房 レプリカ対応",
+  "wording": {
+    "notice": {
+      "ja": "「ちよがみ茶房」シリーズ レプリカ対応のお知らせ\n過去に登場したガチャ「ちよがみ茶房」のアイテムが、期間限定でレプリカできるようになります。\n\n対象：「ちよがみ茶房」シリーズのアイテム（「ちよがみ茶房の藍染めのれん」を除く）\n受付期間：2027年11月4日(木)15:00から11月18日(木)23:59まで\n\nアイテムごとのレプリカ可否は以下のとおりです。\nちよがみ茶房の飾り棚　○\nちよがみ茶房の湯のみ　○\nちよがみ茶房の座布団　○\nちよがみ茶房の藍染めのれん　×\n（○：レプリカ可　×：レプリカ不可）",
+      "ko": "「치요가미 찻집」 시리즈 레플리카 대응 안내\n예전에 등장했던 가챠 「치요가미 찻집」의 아이템을 기간 한정으로 레플리카할 수 있게 됩니다.\n\n대상: 「치요가미 찻집」 시리즈 아이템(「치요가미 찻집의 쪽빛 노렌」 제외)\n접수 기간: 2027년 11월 4일(목) 15:00부터 11월 18일(목) 23:59까지\n\n아이템별 레플리카 가능 여부는 아래와 같습니다.\n치요가미 찻집의 장식 선반　○\n치요가미 찻집의 찻잔　○\n치요가미 찻집의 방석　○\n치요가미 찻집의 쪽빛 노렌　×\n(○: 레플리카 가능　×: 레플리카 불가)"
+    }
+  },
+  "event_settings": {
+    "period": {
+      "start": "2027-11-04T15:00:00+09:00",
+      "end": "2027-11-18T23:59:00+09:00"
+    },
+    "items": [
+      {
+        "item_id": "chiyogami-kazaridana",
+        "replica_allowed": true
+      },
+      {
+        "item_id": "chiyogami-yunomi",
+        "replica_allowed": true
+      },
+      {
+        "item_id": "chiyogami-zabuton",
+        "replica_allowed": true
+      },
+      {
+        "item_id": "chiyogami-noren",
+        "replica_allowed": false
+      }
+    ]
+  },
+  "item_info": [
+    {
+      "item_id": "chiyogami-kazaridana",
+      "name": "ちよがみ茶房の飾り棚",
+      "replica_eligible": true
+    },
+    {
+      "item_id": "chiyogami-yunomi",
+      "name": "ちよがみ茶房の湯のみ",
+      "replica_eligible": true
+    },
+    {
+      "item_id": "chiyogami-zabuton",
+      "name": "ちよがみ茶房の座布団",
+      "replica_eligible": true
+    },
+    {
+      "item_id": "chiyogami-noren",
+      "name": "ちよがみ茶房の藍染めのれん",
+      "replica_eligible": false
+    }
+  ]
+}

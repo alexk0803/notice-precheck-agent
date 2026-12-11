@@ -1,0 +1,50 @@
+{
+  "bundle_id": "hold-09",
+  "event_name": "새봄 상점 할인전",
+  "lang": "ko",
+  "wording": {
+    "notice": {
+      "ko": "[새봄 상점 할인전]\n상점의 인기 가구를 할인된 가격으로 만나 보세요!\n\n■ 이벤트 기간\n2027년 2월 4일(목) 오전 10시 ~ 2027년 2월 17일(수) 오후 11시 59분\n\n■ 할인 내용\n- 벚꽃 책장: 정가 2,000코인 → 할인가 1,600코인 (20% 할인)\n- 새싹 러그: 정가 1,500코인 → 할인가 1,200코인 (20% 할인)\n\n※ 할인가는 이벤트 기간 중에만 적용됩니다."
+    }
+  },
+  "event_settings": {
+    "period": {
+      "start": "2027-02-04T10:00:00+09:00",
+      "end": "2027-02-17T23:59:00+09:00"
+    },
+    "sales": [
+      {
+        "target": "벚꽃 책장",
+        "sale_type": "새봄 상점 할인전",
+        "discount_pct": 20
+      },
+      {
+        "target": "새싹 러그",
+        "sale_type": "새봄 상점 할인전",
+        "discount_pct": 20
+      }
+    ],
+    "prices": [
+      {
+        "item_id": "sakura-bookshelf",
+        "price": 1600
+      },
+      {
+        "item_id": "sprout-rug",
+        "price": 1200
+      }
+    ]
+  },
+  "item_info": [
+    {
+      "item_id": "sakura-bookshelf",
+      "name": "벚꽃 책장",
+      "list_price": 2000
+    },
+    {
+      "item_id": "sprout-rug",
+      "name": "새싹 러그",
+      "list_price": 1500
+    }
+  ]
+}

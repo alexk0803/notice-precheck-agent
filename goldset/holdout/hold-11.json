@@ -1,0 +1,50 @@
+{
+  "bundle_id": "hold-11",
+  "event_name": "별빛 가구 신상품",
+  "lang": "ko",
+  "wording": {
+    "notice": {
+      "ko": "[별빛 가구 신상품 출시]\n판매 기간: 11/11(목) 11:00 ~ 11/25(목) 10:59\n\n■ 판매 상품\n· 별빛 샹들리에: 1,800코인 (레어)\n· 은하수 소파: 2,400코인 (S레어)\n· 유성 쿠션: 600코인 (노멀)\n\n※ 판매 기간이 끝나면 구매할 수 없습니다."
+    }
+  },
+  "event_settings": {
+    "period": {
+      "start": "2027-11-11T11:00:00+09:00",
+      "end": "2027-11-25T10:59:00+09:00"
+    },
+    "prices": [
+      {
+        "item_id": "starlight-chandelier",
+        "price": 1800
+      },
+      {
+        "item_id": "milkyway-sofa",
+        "price": 2400
+      },
+      {
+        "item_id": "meteor-cushion",
+        "price": 600
+      }
+    ]
+  },
+  "item_info": [
+    {
+      "item_id": "starlight-chandelier",
+      "name": "별빛 샹들리에",
+      "list_price": 1800,
+      "rarity": "레어"
+    },
+    {
+      "item_id": "milkyway-sofa",
+      "name": "은하수 소파",
+      "list_price": 2400,
+      "rarity": "S레어"
+    },
+    {
+      "item_id": "meteor-cushion",
+      "name": "유성 쿠션",
+      "list_price": 600,
+      "rarity": "노멀"
+    }
+  ]
+}
