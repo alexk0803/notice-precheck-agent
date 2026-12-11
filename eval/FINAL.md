@@ -57,7 +57,7 @@ $python = '<B의 Python 3.12 환경>\Scripts\python.exe'
 
 ## 세 회차 뒤 가린 묶음 커밋
 
-세 회차와 요약이 끝난 뒤(12/12) 가린 묶음을 커밋합니다(`CONTRIBUTING.md`의 "가린 묶음"). 지금은 `goldset/holdout/`이 `.gitignore`에 있고 자동 검사가 막는 파일이라 PR을 아래 순서로 엽니다. v1.0 worktree에서는 커밋하지 않습니다. 커밋하면 그 worktree의 HEAD가 태그에서 벗어납니다.
+세 회차와 요약이 끝난 뒤(12/12) 가린 묶음을 커밋했습니다(`CONTRIBUTING.md`의 "가린 묶음"). 세 회차가 끝날 때까지 `goldset/holdout/`은 `.gitignore`에 있었고 자동 검사가 막는 파일이라 PR을 아래 순서로 열었습니다. 1단계는 #146, 2·3단계는 #150, 4단계는 #151입니다. v1.0 worktree에서는 커밋하지 않습니다. 커밋하면 그 worktree의 HEAD가 태그에서 벗어납니다.
 
 1. **공개 결과 PR.** 기존 저장소 폴더에서 `origin/main`으로 새 브랜치(예: `a/final-results`)를 만들고, v1.0 worktree의 `eval/results/2026-12-12-a1.md`~`a3.md`와 `2026-12-12-summary.md`를 복사해 올립니다. 가린 묶음별 줄은 없으므로 이 PR은 가린 묶음 PR보다 먼저 합칠 수 있습니다.
 2. **가린 묶음 PR.** 새 브랜치(예: `a/holdout-commit`)에 저장소 밖 폴더의 묶음 13개, 기준 답안 13개, 작성 메모를 `goldset/holdout/`으로 복사합니다. 응답은 첫 회차 것만 `eval/private/2026-12-12-a1/responses/holdout/<묶음>/*.json`에서 `goldset/holdout/responses/` 한 폴더로 모읍니다. 파일 이름이 (모델, 지시문, 문구)의 해시라 묶음끼리 섞여도 됩니다. 다른 회차 응답으로 채우지 않습니다. 같은 PR에서 아래 세 파일을 함께 고칩니다. 하나라도 빠지면 묶음이 커밋되지 않거나, 자동 검사가 PR을 막거나, 규칙과 저장소가 어긋납니다.
