@@ -2,7 +2,9 @@
 
 import copy
 import json
+from dataclasses import dataclass, field
 from datetime import date, datetime
+from html import escape
 from pathlib import Path
 
 from agent import Finding, Report, Side, load_bundle
@@ -41,20 +43,20 @@ FLOW_NOW = {
     None: (0, "샘플을 고르고 검수를 눌러 주세요."),
     "blocked": (
         2,
-        "담당자를 기다려요. 카드마다 처리를 고르거나, 사유를 적고 차단을 풀어 주세요.",
+        "담당자를 기다려요. 번호마다 처리를 고르거나, 사유를 적고 차단을 풀어 주세요.",
     ),
     "releasable": (3, "출고 가능해요."),
     "unblocked": (3, "담당자가 차단을 풀었어요. 처리 기록에 남았어요."),
 }
-# 카드의 처리 버튼 셋(FR-18)과, 고르면 카드에 나오는 안내. 에이전트는 아무것도 고치지 않는다(NFR-05)
+# 근거 행의 처리 버튼 셋(FR-18)과, 고르면 그 행에 나오는 안내. 에이전트는 아무것도 고치지 않는다(NFR-05)
 CHOICE_LABEL = {
     "fix_wording": "문구를 고친다",
     "fix_settings": "설정을 고친다",
     "dismiss": "오탐으로 기각한다",
 }
 CHOICE_HINT = {
-    "fix_wording": "왼쪽 접수 칸에서 문구를 고치고 검수를 다시 눌러 주세요.",
-    "fix_settings": "왼쪽 접수 칸에서 설정을 고치고 검수를 다시 눌러 주세요.",
+    "fix_wording": "위 근거 보기에서 문구를 고치고 검수를 다시 눌러 주세요.",
+    "fix_settings": "위 근거 보기에서 설정을 고치고 검수를 다시 눌러 주세요.",
 }
 # 시연 장면 3의 비교표. 12/12 마지막 평가 1회와 사람 비교(3.4)로 채운다. 그 전에는 비워 둔다
 COMPARISON_ROWS = (
@@ -83,8 +85,35 @@ CHECK_LABEL = {
     "weekday": "요일",
     "price": "정가",
     "replica": "레플리카",
+    "period": "기간",
+    "recipe_no": "레시피 번호",
+    "rarity": "레어도",
+    "unlock_condition": "해금 조건",
+    "tag": "태그",
 }
 METHOD_LABEL = {"code": "코드로 판정", "llm": "LLM이 뽑고 코드가 대조"}
+# 검수 전 빈 검수 봇 칸에 적는 검사 범위. 검사마다 무엇과 무엇을 맞춰 보는지와 그 판정 방법(agent/의 각 검사)이다.
+# 주최 측이 물은 "무엇이 들어오고, AI가 무엇을 판단하는지"에 첫 화면에서 답한다.
+# 검사를 더하거나 판정 방법이 바뀌면 여기도 고친다. 어긋나면 tests/test_app.py가 잡는다
+CHECK_SCOPE = {
+    "discount": ("공지 ↔ 설정", "llm"),
+    "weekday": ("문구에 적힌 요일 ↔ 그 날짜의 실제 요일", "code"),
+    "price": ("설정 판매가 ↔ 아이템 정보 정가", "code"),
+    "replica": ("설정의 레플리카 허용 ↔ 아이템 정보", "code"),
+    "period": ("문구에 적힌 개최·응모 기간 ↔ 설정 기간", "code"),
+    "recipe_no": ("문구에 적힌 레시피 번호 ↔ 아이템 정보", "code"),
+    "rarity": ("문구에 적힌 레어도 ↔ 아이템 정보", "code"),
+    "unlock_condition": ("공지 ↔ 설정", "llm"),
+    "tag": ("문구에 적힌 해시태그 ↔ 설정의 미션 태그", "code"),
+}
+# 검사 범위 아래의 심각도 안내. 어긋나면 치명적, 대조하지 못하면 확인 불가로 막는다(agent/report.py의 verdict_of).
+# 경고만 내는 검사(agent/report.py의 SEVERITY가 warning인 항목을 대조하는 검사)는 이름을 적는다.
+# 심각도가 바뀌면 여기도 고친다. 어긋나면 tests/test_app.py가 잡는다
+SCOPE_NOTE = (
+    "어긋나거나 대조하지 못한 곳이 있으면 출고를 막아요. "
+    "레시피 번호와 레어도는 어긋나도 막지 않고 경고로 알려요. "
+    "어느 쪽을 고칠지는 담당자가 골라요."
+)
 LANG_LABEL = {"ja": "일본어", "ko": "한국어"}
 # ref의 마지막 칸. 목록은 goldset/bundle.schema.json의 $defs/field와 같다
 FIELD_LABEL = {
@@ -99,7 +128,7 @@ FIELD_LABEL = {
     "end_time": "끝 시각",
     "rarity": "레어도",
     "recipe_no": "레시피 번호",
-    # 카드 출처 줄이 두 쪽에서 한 줄로 끝나도록 짧게 쓴다. 가능·불가는 값에 나온다
+    # 근거 행의 출처 줄이 두 쪽에서 한 줄로 끝나도록 짧게 쓴다. 가능·불가는 값에 나온다
     "replica_eligible": "레플리카",
     "unlock_condition": "해금 조건",
     "tag": "태그",
@@ -109,12 +138,16 @@ FIELD_LABEL = {
     "audience_count": "발송 인원",
 }
 # 접수에서 고치는 설정 칸. 검사가 대조하는 설정 항목(ref의 항목)마다 하나이고,
-# 값은 (설정의 표, 그 줄의 칸, 칸 이름표의 끝)이다. 검사가 새 설정 항목을 대조하면 여기에 더한다.
-# 빠지면 tests/test_app.py가 잡는다
+# 값은 (설정의 표, 그 줄의 칸, 칸 이름표의 끝)이다. 기간은 줄이 하나인 표로 본다.
+# 검사가 새 설정 항목을 대조하면 여기에 더한다. 빠지면 tests/test_app.py가 잡는다
 SETTING_FIELDS = {
     "discount_pct": ("sales", "discount_pct", "할인율(%)"),
     "price": ("prices", "price", "판매가"),
     "replica_eligible": ("items", "replica_allowed", "레플리카 허용"),
+    "start_date": ("period", "start", "시작 날짜"),
+    "end_date": ("period", "end", "끝 날짜"),
+    "unlock_condition": ("unlock_conditions", "condition", "해금 조건"),
+    "tag": ("missions", "tag", "태그"),
 }
 # 설정과 아이템 정보 안의 경로(event_settings.sales[0].discount_pct, item_info[0].list_price)에 나오는 칸 이름
 PATH_LABEL = {
@@ -126,6 +159,7 @@ PATH_LABEL = {
     "sales": "판매",
     "prices": "가격",
     "unlock_conditions": "해금 조건",
+    "condition": "조건",
     "schedule": "일정",
     "missions": "미션",
     "items": "아이템",
@@ -169,25 +203,43 @@ def expected_line(expected: dict) -> str:
     return "기준: " + " · ".join(parts)
 
 
-def first_sample_index(bundle_ids: list[str]) -> int:
-    """처음 고를 샘플의 위치. FIRST_SAMPLE이 없으면 맨 앞 샘플이다."""
-    return bundle_ids.index(FIRST_SAMPLE) if FIRST_SAMPLE in bundle_ids else 0
+def sample_order(bundle_ids: list[str]) -> list[str]:
+    """샘플 목록의 순서. 처음 고를 FIRST_SAMPLE을 맨 위에 두고 나머지는 원래 순서다.
+    목록 칸은 몇 줄만 보여서, 맨 위가 아니면 처음 고른 샘플이 첫 화면 밖에 숨는다."""
+    return sorted(bundle_ids, key=lambda i: i != FIRST_SAMPLE)
 
 
-def sample_label(bundle: dict, expected: dict | None = None) -> str:
-    """ "[한국어] 겨울맞이 감사 세일 (dev-ko-winter-sale) · 기준: 차단 · 할인율 · 요일".
+def sample_option(bundle: dict) -> str:
+    """샘플 목록 한 줄의 이름: "겨울맞이 감사 세일 `dev-ko-winter-sale`".
 
-    원문 언어를 앞에, 기준 답안이 있으면 그 판정을 뒤에 붙인다.
+    목록(st.radio)은 이 이름으로 고른 것을 가려서, 행사 이름이 같은 묶음을 id로 가른다.
     """
+    return f"{bundle['event_name']} `{bundle['bundle_id']}`"
+
+
+def sample_caption(bundle: dict, expected: dict | None = None) -> str:
+    """샘플 이름 아래 줄: "한국어 · 기준: 차단 · 할인율 · 요일". 기준 답안이 없으면 원문 언어만 쓴다."""
     lang = LANG_LABEL[original_lang(bundle)]
-    label = f"[{lang}] {bundle['event_name']} ({bundle['bundle_id']})"
-    return f"{label} · {expected_line(expected)}" if expected else label
+    return f"{lang} · {expected_line(expected)}" if expected else lang
+
+
+def setting_rows(settings: dict, table: str) -> list[dict]:
+    """설정 표의 줄. 기간처럼 표가 아니라 칸 묶음 하나면 그것이 한 줄이다."""
+    rows = settings.get(table, [])
+    return [rows] if isinstance(rows, dict) else rows
 
 
 def setting_row_name(bundle: dict, row: dict) -> str:
-    """설정 줄의 이름. 판매는 "아이템 / 세일", 아이템 줄은 아이템 정보의 이름이고 없으면 item_id다."""
-    if "item_id" not in row:
+    """설정 줄의 이름. 판매는 "아이템 / 세일", 해금 조건은 그 대상, 미션은 mission_id, 아이템 줄은
+    아이템 정보의 이름이고 없으면 item_id, 기간은 "기간"이다."""
+    if "sale_type" in row:
         return f"{row['target']} / {row['sale_type']}"
+    if "target" in row:
+        return row["target"]
+    if "mission_id" in row:
+        return row["mission_id"]
+    if "item_id" not in row:
+        return "기간"
     names = {item["item_id"]: item["name"] for item in bundle.get("item_info", [])}
     return names.get(row["item_id"], row["item_id"])
 
@@ -203,9 +255,9 @@ def edited_bundle(
     lang = original_lang(bundle)
     for doc, text in wording.items():
         edited["wording"][doc][lang] = text
-    for field, values in settings.items():
-        table, column, _ = SETTING_FIELDS[field]
-        for row, value in zip(edited["event_settings"].get(table, []), values):
+    for name, values in settings.items():
+        table, column, _ = SETTING_FIELDS[name]
+        for row, value in zip(setting_rows(edited["event_settings"], table), values):
             row[column] = value
     return edited
 
@@ -243,8 +295,13 @@ def state_line(state: str, previous: str | None) -> str:
     return label
 
 
+def state_label(state: str | None) -> str:
+    """대화 머리의 상태 글. 리포트가 없으면 "검수 전"이다."""
+    return STATE_LABEL[state] if state else "검수 전"
+
+
 def received_line(event_name: str, again: bool) -> str:
-    """대화에서 담당자가 하는 말. "「겨울맞이 감사 세일」 묶음을 다시 접수했어요."."""
+    """대화의 접수 줄. "「겨울맞이 감사 세일」 묶음을 다시 접수했어요."."""
     return f"「{event_name}」 묶음을 {'다시 ' if again else ''}접수했어요."
 
 
@@ -272,7 +329,7 @@ def bot_line(state: str, previous: str | None, findings) -> str:
     elif state == "blocked":
         if critical:
             lines.append(
-                f"이대로 내보내면 안 되는 곳이 {critical}군데예요. 카드마다 고칠 곳을 적었어요."
+                f"이대로 내보내면 안 되는 곳이 {critical}군데예요. 번호마다 고칠 곳을 적었어요."
             )
         if unknown:
             lines.append(
@@ -302,7 +359,7 @@ def fix_place(side: Side) -> str:
 
 
 def fix_line(finding: Finding) -> str:
-    """카드의 고칠 곳. 두 쪽 가운데 어느 쪽이 맞는지는 단정하지 않는다(FR-15).
+    """근거 행의 고칠 곳. 두 쪽 가운데 어느 쪽이 맞는지는 단정하지 않는다(FR-15).
 
     두 쪽이 한 문구 조각에 있으면(날짜와 요일) 그 조각 하나와 그 안의 두 칸을 적는다.
     """
@@ -335,8 +392,19 @@ def brief_line(finding: Finding) -> str:
     )
 
 
+def scope_lines() -> list[str]:
+    """검수 전 검수 봇 칸의 검사 범위. "- **할인율** · 공지 ↔ 설정 · LLM이 뽑고 코드가 대조"처럼 검사마다 한 줄이다.
+
+    판정 방법은 근거 행에 붙는 이름(METHOD_LABEL)을 그대로 쓴다.
+    """
+    return [
+        f"- **{CHECK_LABEL[check]}** · {pair} · {METHOD_LABEL[method]}"
+        for check, (pair, method) in CHECK_SCOPE.items()
+    ]
+
+
 def target_line(key) -> str:
-    """처리한 카드. 처리 기록의 대상 칸과 지난 검수에 쓴다. "할인율 · 공지 · 아이템/세일 · 할인율"."""
+    """처리한 근거 행. 처리 기록의 대상 칸과 지난 검수에 쓴다. "할인율 · 공지 · 아이템/세일 · 할인율"."""
     check, refs = key
     return f"{CHECK_LABEL.get(check, check)} · {side_source(refs[0])}"
 
@@ -408,6 +476,127 @@ def quote_text(side: Side) -> str | None:
         label = PATH_LABEL.get(name) or FIELD_LABEL.get(name, name)
         parts.append(f"{label} {int(index.rstrip(']')) + 1}" if index else label)
     return " › ".join(parts)
+
+
+# 문구 인용에서 값이 이 괄호에 싸여 있으면(요일) 괄호까지 긋는다. "25일(목)"의 "(목)"
+BRACKETS = ("()", "（）")
+
+
+@dataclass
+class Mark:
+    """문구 인용의 교정 표시 하나. 원문 안의 [start, end)에 긋고, 가리키는 행 번호를 단다."""
+
+    start: int
+    end: int
+    status: str
+    numbers: list[int] = field(default_factory=list)
+
+
+def mark_span(excerpt: str, sides: list[Side]) -> tuple[int, int]:
+    """문구 조각에서 표시할 곳. 쪽의 값이 조각에 글자 그대로 있으면 그 값(괄호에 싸였으면 괄호까지),
+    없으면(일본어 "3割引", 응모 폼의 "7/2(金)") 조각 전체다."""
+    for side in sides:
+        if side.value is None:
+            continue
+        for value in dict.fromkeys((value_text(side.ref, side.value), str(side.value))):
+            start = excerpt.find(value) if value else -1
+            if start < 0:
+                continue
+            end = start + len(value)
+            if (
+                0 < start
+                and end < len(excerpt)
+                and excerpt[start - 1] + excerpt[end] in BRACKETS
+            ):
+                start, end = start - 1, end + 1
+            return start, end
+    return 0, len(excerpt)
+
+
+def add_mark(marks: list[Mark], start: int, end: int, status: str, number: int):
+    """표시를 더한다. 이미 있는 표시와 겹치면 새로 긋지 않고 그 표시에 번호만 더한다(앞 행의 색을 둔다)."""
+    for mark in marks:
+        if start < mark.end and mark.start < end:
+            mark.numbers.append(number)
+            return
+    marks.append(Mark(start, end, status, [number]))
+
+
+def line_spans(text: str, marks: list[Mark]) -> list[tuple[int, int]]:
+    """표시가 든 원문 줄의 처음과 끝을 원문 순서로. 표시가 줄을 넘으면 그 줄들을 한 덩어리로 둔다."""
+    spans: list[tuple[int, int]] = []
+    for mark in sorted(marks, key=lambda m: m.start):
+        start = text.rfind("\n", 0, mark.start) + 1
+        end = text.find("\n", mark.end)
+        end = len(text) if end < 0 else end
+        if spans and start <= spans[-1][1]:
+            spans[-1] = (spans[-1][0], max(spans[-1][1], end))
+        else:
+            spans.append((start, end))
+    return spans
+
+
+def marked_line(text: str, span: tuple[int, int], marks: list[Mark]) -> str:
+    """원문 한 덩어리를 이스케이프하고 그 안의 표시를 <mark>로 싼다. 덩어리 안의 줄바꿈은 <br>이다.
+    번호(<sup>)는 눈으로 근거 행을 찾는 표지라 낭독기는 읽지 않는다. 근거 행에 같은 값과 원문이 있다."""
+    start, end = span
+    parts, at = [], start
+    for mark in sorted(marks, key=lambda m: m.start):
+        if start <= mark.start and mark.end <= end:
+            numbers = ",".join(map(str, mark.numbers))
+            parts += [
+                escape(text[at : mark.start]),
+                (
+                    f'<mark class="{mark.status}">{escape(text[mark.start : mark.end])}'
+                    f'<sup aria-hidden="true">{numbers}</sup></mark>'
+                ),
+            ]
+            at = mark.end
+    parts.append(escape(text[at:end]))
+    return "<p>" + "".join(parts).replace("\n", "<br>") + "</p>"
+
+
+def quote_figure(numbered: list[Finding], bundle: dict) -> str | None:
+    """판정 아래의 문구 인용(HTML). 근거 행의 문구 조각이 든 원문 줄을 문구(공지, 응모 폼, PUSH)마다
+    원문 순서로 모으고, 조각 안의 값에 교정 표시와 행 번호(numbered의 순서, 1부터)를 단다.
+    표시 색은 근거 행의 판정이 정한다(style.css). 원문은 이스케이프한다.
+
+    조각이 원문에 그대로 없으면(LLM이 두 줄을 " / "로 이은 조각) 원문 줄 뒤에 조각만 따로 둔다.
+    문구 조각이 있는 근거 행이 없으면 None이다.
+    """
+    lang = original_lang(bundle)
+    figures = []
+    for doc in WORDING_DOCS:
+        if doc not in bundle["wording"]:
+            continue
+        text = bundle["wording"][doc][lang]
+        found: list[Mark] = []
+        loose: dict[str, list[Mark]] = {}
+        for number, finding in enumerate(numbered, 1):
+            excerpts: dict[str, list[Side]] = {}
+            for side in finding.sides:
+                if side.quote and side.ref.partition("[")[0] == doc:
+                    excerpts.setdefault(side.quote, []).append(side)
+            for excerpt, sides in excerpts.items():
+                start, end = mark_span(excerpt, sides)
+                if (at := text.find(excerpt)) >= 0:
+                    add_mark(found, at + start, at + end, finding.status, number)
+                else:
+                    add_mark(
+                        loose.setdefault(excerpt, []),
+                        start,
+                        end,
+                        finding.status,
+                        number,
+                    )
+        lines = [marked_line(text, span, found) for span in line_spans(text, found)]
+        lines += [marked_line(e, (0, len(e)), marks) for e, marks in loose.items()]
+        if lines:
+            figures.append(
+                f"<figure><figcaption>{DOC_LABEL[doc]} 문구</figcaption>"
+                f"<blockquote>{''.join(lines)}</blockquote></figure>"
+            )
+    return "".join(figures) or None
 
 
 def item_line(item: dict) -> str:

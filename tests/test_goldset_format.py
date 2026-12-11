@@ -5,6 +5,7 @@
 
 import json
 import re
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -60,6 +61,52 @@ def test_expected_follows_schema(path):
     expected = load(path)
     assert errors(EXPECTED_VALIDATOR, expected) == []
     assert expected["bundle_id"] == path.name.removesuffix(".expected.json")
+
+
+# 원문 글자로 고칠 값이 없어 12/12 C 검토로 넘긴 값. 까닭은 eval/results/2026-12-09-goldset-traceability.md
+NOT_QUOTED = {
+    ("repro-2026-01-31-push-time", "push[キャンペーン].start_time"),
+    ("repro-2026-03-04-gacha-schedule", "notice[星空のティールーム].schedule"),
+    ("repro-2026-03-04-gacha-schedule", "event_settings[星空のティールーム].schedule"),
+}
+# 날짜와 시각은 원문 표기(9/11, 18:00:00+09:00)를 정해진 꼴로 바꿔 적는다
+NORMALIZED = re.compile(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}\+09:00)?|\d{1,2}:\d{2}")
+
+
+def squash(text):
+    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text))
+
+
+def bundle_text(node):
+    if isinstance(node, dict):
+        return "".join(
+            bundle_text(v)
+            for k, v in node.items()
+            if k not in ("bundle_id", "source", "fabricated")
+        )
+    if isinstance(node, list):
+        return "".join(bundle_text(v) for v in node)
+    return "" if isinstance(node, bool) else squash(str(node))
+
+
+@pytest.mark.parametrize("path", EXPECTED, ids=lambda p: p.stem)
+def test_expected_quotes_bundle_text(path):
+    """기준 답안의 대상 이름과 값은 묶음 원문에 그대로 있다. 여러 값은 ／로 잇는다."""
+    expected = load(path)
+    text = bundle_text(load(path.with_name(f"{expected['bundle_id']}.json")))
+    unquoted = []
+    for pair in expected["mismatches"]:
+        for side in pair["sides"]:
+            target = side["ref"].split("[", 1)[1].rsplit("].", 1)[0]
+            value = side["value"]
+            quotes = target.split("/")
+            if isinstance(value, str) and not NORMALIZED.fullmatch(value):
+                quotes += value.split("／")
+            elif isinstance(value, int | float) and not isinstance(value, bool):
+                quotes.append(str(value))
+            if any(squash(q) not in text for q in quotes):
+                unquoted.append((expected["bundle_id"], side["ref"]))
+    assert set(unquoted) - NOT_QUOTED == set()
 
 
 def wording_bundle(lang, notice, previous_notice=None):

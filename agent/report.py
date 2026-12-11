@@ -69,9 +69,10 @@ SEVERITY: dict[str, Status] = {
     "privilege": "critical",
     "audience_condition": "critical",
     "audience_count": "critical",
+    # 공지대로 태그를 달아도 미션이 인정되지 않아 보상을 못 받는다. 자격으로 본다(12/11 팀장 결정)
+    "tag": "critical",
     "rarity": "warning",
     "recipe_no": "warning",
-    "tag": "warning",
 }
 
 

@@ -7,7 +7,17 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
 
-from agent import discount, price, replica, weekday
+from agent import (
+    discount,
+    period,
+    price,
+    rarity,
+    recipe,
+    replica,
+    tag,
+    unlock,
+    weekday,
+)
 from agent.llm import LlmClient
 from agent.report import LlmUsage, Report, verdict_of
 
@@ -20,6 +30,11 @@ CHECKS = (
     weekday.check_weekday,
     price.check_price,
     replica.check_replica,
+    period.check_period,
+    recipe.check_recipe_no,
+    rarity.check_rarity,
+    unlock.check_unlock,
+    tag.check_tag,
 )
 
 # 검사마다 대조하는 쌍의 모양. 모양은 ref에서 대상을 뺀 {(문서, 항목), (문서, 항목)}이다.
@@ -46,6 +61,25 @@ COVERAGE: dict[str, frozenset[frozenset[tuple[str, str]]]] = {
                 }
             )
         }
+    ),
+    period.CHECK: frozenset(
+        frozenset({(doc, f"{role}_date"), ("event_settings", f"{role}_date")})
+        for doc in weekday.DOCS
+        for role in ("start", "end")
+    ),
+    recipe.CHECK: frozenset(
+        frozenset({(doc, "recipe_no"), ("item_info", "recipe_no")})
+        for doc in weekday.DOCS
+    ),
+    rarity.CHECK: frozenset(
+        frozenset({(doc, "rarity"), ("item_info", "rarity")}) for doc in weekday.DOCS
+    ),
+    unlock.CHECK: frozenset(
+        {frozenset({("notice", unlock.CHECK), ("event_settings", unlock.CHECK)})}
+    ),
+    tag.CHECK: frozenset(
+        frozenset({(doc, tag.CHECK), ("event_settings", tag.CHECK)})
+        for doc in weekday.DOCS
     ),
 }
 

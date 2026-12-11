@@ -14,7 +14,7 @@ def item_path(position: int | None, field: str) -> str | None:
 
 def check_price(bundle: dict, llm: LlmClient) -> list[Finding]:
     settings = bundle["event_settings"]
-    # 아이템 id → (아이템 정보 안의 위치, 아이템). 위치는 카드에 원본 자리로 적는다
+    # 아이템 id → (아이템 정보 안의 위치, 아이템). 위치는 근거 행에 원본 자리로 적는다
     info = {
         item["item_id"]: (i, item) for i, item in enumerate(bundle.get("item_info", []))
     }

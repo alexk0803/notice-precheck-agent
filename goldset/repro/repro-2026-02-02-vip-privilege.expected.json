@@ -6,11 +6,11 @@
       "sides": [
         {
           "ref": "notice[VIP特典].privilege",
-          "value": "限定アイテムを受け取れる"
+          "value": "限定アイテムを受け取れます"
         },
         {
           "ref": "previous_notice[VIP特典].privilege",
-          "value": "限定アイテムを受け取れる、専用ショップを利用できる、イベントに先行参加できる"
+          "value": "限定アイテムを受け取れます／専用ショップを利用できます／イベント先行参加ができます"
         }
       ],
       "severity": "critical"

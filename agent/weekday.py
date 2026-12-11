@@ -35,20 +35,31 @@ class Notation:
 
     weekdays: str
     date: re.Pattern
+    # 요일이 없어도 되는 날짜. 기간 검사가 쓴다. 요일이 있으면 그 괄호까지 먹는다
+    any_date: re.Pattern
     label: re.Pattern
     default_label: str
 
+
+# 날짜와 그 뒤의 요일 괄호. 날의 숫자 바로 뒤에는 숫자가 오지 않는다
+JA_DAY = (
+    r"(?<!\d)(?:(?P<year>\d{4})\s*[/年]\s*)?(?P<month>\d{1,2})\s*[/月]\s*"
+    r"(?P<day>\d{1,2})(?!\d)\s*日?"
+)
+JA_WEEKDAY = r"\s*[(（](?P<weekday>[月火水木金土日])(?:曜日?)?(?:[・･][^)）]*)?[)）]"
+KO_DAY = (
+    r"(?<!\d)(?:(?P<year>\d{4})\s*[년./]\s*)?(?P<month>\d{1,2})\s*[월./]\s*"
+    r"(?P<day>\d{1,2})(?!\d)\s*일?"
+)
+KO_WEEKDAY = r"\s*[(（](?P<weekday>[월화수목금토일])(?:요일)?[)）]"
 
 NOTATIONS = {
     # 1/1(水), 5/6（火）, 2026/1/1(木), 1月1日(水), 5/6(火・祝). \d는 전각 숫자도 받는다.
     # 일본어는 낱말을 띄어 쓰지 않으므로 공백도 이름을 끊는다
     "ja": Notation(
         weekdays="月火水木金土日",
-        date=re.compile(
-            r"(?<!\d)(?:(?P<year>\d{4})\s*[/年]\s*)?(?P<month>\d{1,2})\s*[/月]\s*"
-            r"(?P<day>\d{1,2})\s*日?\s*[(（](?P<weekday>[月火水木金土日])(?:曜日?)?"
-            r"(?:[・･][^)）]*)?[)）]"
-        ),
+        date=re.compile(JA_DAY + JA_WEEKDAY),
+        any_date=re.compile(f"{JA_DAY}(?:{JA_WEEKDAY})?"),
         # 숫자로 시작하거나 끝나는 것(15:00의 15, お昼12:00의 お昼12)은 이름이 아니다
         label=re.compile(rf"([^\s\d{STOPS}](?:[^\s{STOPS}]*[^\s\d{STOPS}])?)\s*[:：]"),
         default_label="日付",
@@ -57,10 +68,8 @@ NOTATIONS = {
     # 한국어 이름은 띄어 쓰므로(응모 기간:) 공백은 이름 안에 둔다
     "ko": Notation(
         weekdays=KO_WEEKDAYS,
-        date=re.compile(
-            r"(?<!\d)(?:(?P<year>\d{4})\s*[년./]\s*)?(?P<month>\d{1,2})\s*[월./]\s*"
-            r"(?P<day>\d{1,2})\s*일?\s*[(（](?P<weekday>[월화수목금토일])(?:요일)?[)）]"
-        ),
+        date=re.compile(KO_DAY + KO_WEEKDAY),
+        any_date=re.compile(f"{KO_DAY}(?:{KO_WEEKDAY})?"),
         label=re.compile(
             rf"([^\s\d{KO_STOPS}](?:[^{KO_STOPS}]*[^\s\d{KO_STOPS}])?)\s*[:：]"
         ),

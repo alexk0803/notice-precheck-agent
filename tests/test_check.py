@@ -77,6 +77,23 @@ CORRECT_CLAIMS = {
         claim("サマーセール", "ひまわりの麦わら帽子", None, "最大30%OFF"),
     ],
 }
+# 해금 조건의 바른 추출. 12/11 Sonnet과 Groq가 둘 다 이렇게 돌려줬다
+CORRECT_CONDITIONS = {
+    "dev-mock-n06-condition-push": [
+        {
+            "target": "ミニゲーム",
+            "condition": "ランク5以上",
+            "evidence": "参加条件：ランク5以上の方",
+        }
+    ],
+    "dev-mock-r03-condition": [
+        {
+            "target": "特別メニュー",
+            "condition": "ランク20以上",
+            "evidence": "特別メニューは、ランク20以上の方が交換できます。",
+        }
+    ],
+}
 # 값을 바르게 뽑아도 아직 기준 답안대로 판정되지 않는 묶음과 그 이유. 고치면 strict xfail이 알린다
 KNOWN_GAPS = {
     "dev-mock-n03-hangaku": "半額은 공지에서 센 할인율(notice_rates)에 들어가지 않아 확인 불가가 됨",
@@ -93,8 +110,16 @@ def test_dev_bundle_gets_expected_answer_with_correct_extraction(path, request):
         pytest.xfail(f"검사 없음: {', '.join(missing_checks)}")
     if gap := KNOWN_GAPS.get(path.stem):
         request.applymarker(pytest.mark.xfail(reason=gap, strict=True))
-    claims = CORRECT_CLAIMS.get(path.stem)
-    stub = StubLlm({"claims": claims} if claims else None)
+    # 할인율은 claims, 해금 조건은 conditions만 읽으므로 한 응답에 둘을 같이 담는다
+    reply = {
+        key: answer[path.stem]
+        for key, answer in (
+            ("claims", CORRECT_CLAIMS),
+            ("conditions", CORRECT_CONDITIONS),
+        )
+        if path.stem in answer
+    }
+    stub = StubLlm(reply or None)
     report = check_bundle(load_bundle(path), stub)
 
     assert report.bundle_id == path.stem

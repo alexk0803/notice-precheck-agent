@@ -1,0 +1,15 @@
+{
+  "model": "claude-sonnet-5-5",
+  "instruction_sha256": "51d44d828682d56f9546f8aeba6fc129f1e068d37e14f99cf950b05a9dce3c21",
+  "text": "【イベントのお知らせ】\n特典の対象条件はシルバーランクです。",
+  "response": {
+    "conditions": [
+      {
+        "target": "特典",
+        "condition": "シルバーランク",
+        "evidence": "特典の対象条件はシルバーランクです。"
+      }
+    ]
+  },
+  "total_tokens": 894
+}

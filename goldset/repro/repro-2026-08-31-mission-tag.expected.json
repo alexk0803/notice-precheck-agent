@@ -1,19 +1,19 @@
 {
   "bundle_id": "repro-2026-08-31-mission-tag",
-  "verdict": "releasable",
+  "verdict": "blocked",
   "mismatches": [
     {
       "sides": [
         {
-          "ref": "notice[投稿ミッション].tag",
+          "ref": "notice[post-mission].tag",
           "value": "#ポケコロ15周年記念"
         },
         {
-          "ref": "event_settings[投稿ミッション].tag",
+          "ref": "event_settings[post-mission].tag",
           "value": "#ポケコロ15周年"
         }
       ],
-      "severity": "warning"
+      "severity": "critical"
     }
   ],
   "missing": [],
