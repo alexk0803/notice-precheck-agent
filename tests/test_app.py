@@ -139,41 +139,29 @@ def test_popeye_blocked_then_settings_fixed_is_releasable(recorded):
 
 
 @pytest.mark.parametrize(
-    ("bundle_id", "label", "values", "source", "place"),
+    ("bundle_id", "label", "line"),
     [
-        (
-            "dev-mock-r10-push-time",
-            "PUSH 시각",
-            {"12:00", "18:00"},
-            "PUSH · ほたる夜市 · 시작 시각",
-            "설정 › 기간 › 시작",
-        ),
-        (
-            "dev-mock-r12-schedule",
-            "일정",
-            {"2027-03-15T15:00:00+09:00", "2027-04-15T15:00:00+09:00"},
-            "공지 · 常設ガチャ · 일정",
-            "설정 › 일정 1 › 시각",
-        ),
-        (
-            "dev-mock-r13-audience",
-            "발송 인원",
-            {"20", "1200"},
-            "발송 대상 · 任命メッセージ · 발송 인원",
-            "발송 대상 › 인원",
-        ),
+        ("dev-mock-r10-push-time", "PUSH 시각", "기준: 차단 · 시작 시각"),
+        ("dev-mock-r12-schedule", "일정", "기준: 차단 · 일정"),
+        ("dev-mock-r13-audience", "발송 인원", "기준: 차단 · 발송 조건 · 발송 인원"),
     ],
 )
-def test_push_schedule_and_audience_rows_read_in_korean(
-    recorded, bundle_id, label, values, source, place
+def test_checks_left_out_of_the_final_evaluation_show_no_rows(
+    recorded, bundle_id, label, line
 ):
-    """PUSH 시각, 일정, 발송 인원의 근거 행. 설정과 발송 대상 쪽의 위치도 한국어로 보인다."""
-    at = check(open_sample(bundle_id))
+    """PUSH 시각, 일정, 발송 인원은 12/11 사수 결정으로 최종 평가 범위에서 뺐다(향후 확장).
+
+    첫 화면 검사 범위에도, 그 검사를 겨냥한 개발용 묶음의 리포트에도 그 검사의 줄이 없다.
+    기준 답안 줄은 그대로 차단이라, 이 묶음을 놓친다는 것이 화면에서도 보인다(자동 검증의 검사 없음).
+    """
+    at = open_sample(bundle_id)
+    assert not any(f"**{label}**" in scope for scope in scope_lines())
+    assert f"**{label}**" not in badges(at)
+
+    check(at)
     assert not at.exception
-    assert f"[치명적] **{label}**" in badges(at)
-    assert values <= shown_values(at)
-    assert source in captions(at)
-    assert place in [t.value for t in at.text]
+    assert f"**{label}**" not in badges(at)
+    assert line in captions(at)
 
 
 def test_weekday_fixed_in_notice_is_releasable(recorded):
@@ -375,7 +363,9 @@ def test_item_info_shown_read_only_in_intake(recorded):
 
 
 def test_every_source_path_reads_in_korean():
-    """검사가 적는 설정·아이템 정보·발송 대상 안의 경로는 칸마다 한국어 이름표가 있다.
+    """검사가 적는 설정·아이템 정보 안의 경로는 칸마다 한국어 이름표가 있다.
+
+    발송 대상 안의 경로는 향후 확장으로 남긴 발송 인원 검사(agent/audience.py)만 적어서 지금은 나오지 않는다.
 
     없으면 근거 행의 원본 위치에 영어 칸 이름(condition)이 그대로 보인다.
     """

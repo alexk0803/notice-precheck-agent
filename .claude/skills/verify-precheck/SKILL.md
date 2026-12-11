@@ -94,7 +94,7 @@ cd <저장소> && python tools/shoot_flow.py https://notice-precheck-agent-d2bj4
 
 `--debug-port`는 빈 포트를 준다. 로컬 앱의 Chrome 포트(앱 포트+1000)와 겹치지 않게 9750을 쓴다.
 
-- **배포본이 어느 커밋 이상인지.** 먼저 `first-scope`만 돌린다. 지금 검사 범위 줄(예: `PUSH 시각 · …`, `일정 · …`, `발송 인원 · …`)이 다 나오면 배포본은 그 검사를 더한 커밋 이상이다. 화면에 드러나지 않는 변경(문서, 수치 파일이 없을 때의 비교표 코드)은 이 방법으로 가려내지 못한다. 그러니 보고에는 "main과 같다"가 아니라 "<커밋> 이상이다"로 적는다. 실패하면 배포본이 옛 코드다. 사람에게 알리고 더 몰지 않는다. 배포 앱은 main에 합친 코드와 샘플을 Reboot 없이 다시 읽지만(`app/fresh.py`), `app/fresh.py`나 Secrets를 바꾼 push는 Reboot해야 반영된다. Reboot은 사람이 한다.
+- **배포본이 어느 커밋 이상인지.** 먼저 `first-scope`만 돌린다. 지금 검사 범위 줄이 다 나오면 배포본은 그 검사를 더한 커밋 이상이다. 줄을 뺀 변경은 장면이 잡지 못하므로 캡처를 본다. 예: 캡처에 `PUSH 시각 · …`, `일정 · …`, `발송 인원 · …` 줄이 있으면 배포본은 이 세 검사를 최종 평가 범위에서 뺀 커밋(12/11 사수 결정)보다 옛 코드다. 화면에 드러나지 않는 변경(문서, 수치 파일이 없을 때의 비교표 코드)은 이 방법으로 가려내지 못한다. 그러니 보고에는 "main과 같다"가 아니라 "<커밋> 이상이다"로 적는다. 실패하면 배포본이 옛 코드다. 사람에게 알리고 더 몰지 않는다. 배포 앱은 main에 합친 코드와 샘플을 Reboot 없이 다시 읽지만(`app/fresh.py`), `app/fresh.py`나 Secrets를 바꾼 push는 Reboot해야 반영된다. Reboot은 사람이 한다.
 - **돌려도 되는 장면.** mode가 `recorded`이고 `env`가 없고 `edit_notice`가 없는 장면이다. 배포 앱은 `저장된 응답, 없으면 실제 호출` 방식이라 샘플 문구 그대로면 저장된 응답을 재생하고, 설정만 고쳐도 그렇다.
 - **돌리지 않는 장면.** 문구를 고치는 장면(`edit_notice`가 든 `ja-weekday-until`, `ko-winter-sale`, `length-guard`, `name-typo`, `name-previous-warning`, `recorded-miss`)은 배포 앱이 Groq를 실제로 부를 수 있다. 호출마다 Groq 무료 한도가 든다. fake 장면(`llm-failure`, `live-limit`)과 env 장면(`bad-bundle-limit`, `bundle-call-limit`, `comparison-filled`, `comparison-broken`)은 그 방식으로 띄운 앱에서만 돈다.
 - **실제 호출이 없었다는 증거.** 배포 리포트의 검수 비용 줄이 `저장된 응답 재생 · …`으로 시작하고, 검수 버튼 아래의 `이 접속에서 남은 실제 호출: 5/5번`이 줄지 않았으면 그 접속의 실제 호출은 0회다. 보고에는 이 두 줄을 `.txt`에서 인용한다.

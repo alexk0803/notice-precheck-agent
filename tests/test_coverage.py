@@ -5,8 +5,16 @@ from pathlib import Path
 import pytest
 from stub_llm import StubLlm, bundle
 
-from agent import LlmClient, LlmError, check_bundle, load_bundle
-from agent.check import covering
+from agent import (
+    LlmClient,
+    LlmError,
+    audience,
+    check_bundle,
+    load_bundle,
+    push,
+    schedule,
+)
+from agent.check import CHECKS, COVERAGE, covering
 
 DEV = Path(__file__).resolve().parent.parent / "goldset" / "dev"
 DEV_BUNDLES = sorted(p for p in DEV.glob("*.json") if not p.stem.endswith(".expected"))
@@ -30,6 +38,21 @@ def test_every_finding_is_within_its_check_coverage():
         if f.check not in covering(*(s.ref for s in f.sides))
     ]
     assert outside == []
+
+
+def test_checks_left_out_of_the_final_evaluation_are_not_run():
+    """PUSH 시각, 일정, 발송 인원은 12/11 사수 결정으로 최종 평가 범위에서 뺐다(향후 확장).
+
+    재현 점수를 더 올리지 못하고 가린 정상 묶음을 잘못 막을 위험만 있어서다. check_bundle은 부르지 않고,
+    평가는 그 쌍을 검사 없음으로 센다. 그 검사를 겨냥한 개발용 r10·r12·r13에도 그 검사의 항목이 없다.
+    """
+    left_out = {push.CHECK, schedule.CHECK, audience.CHECK}
+    assert left_out.isdisjoint(CHECKS)
+    assert left_out.isdisjoint(COVERAGE)
+    llm = LlmClient("recorded", DEV / "responses")
+    for stem in ("r10-push-time", "r12-schedule", "r13-audience"):
+        report = check_bundle(load_bundle(DEV / f"dev-mock-{stem}.json"), llm)
+        assert left_out.isdisjoint(f.check for f in report.findings), stem
 
 
 @pytest.mark.parametrize(
@@ -95,21 +118,21 @@ def test_every_finding_is_within_its_check_coverage():
         ),
         pytest.param(
             ("push[ほたる夜市].start_time", "event_settings[ほたる夜市].start_time"),
-            {"push_time"},
-            id="PUSH 시각 쌍",
+            set(),
+            id="최종 평가 범위에서 뺀 PUSH 시각 쌍",
         ),
         pytest.param(
             ("notice[常設ガチャ].schedule", "event_settings[常設ガチャ].schedule"),
-            {"schedule"},
-            id="일정 쌍",
+            set(),
+            id="최종 평가 범위에서 뺀 일정 쌍",
         ),
         pytest.param(
             (
                 "notice[任命メッセージ].audience_count",
                 "audience_summary[任命メッセージ].audience_count",
             ),
-            {"audience_count"},
-            id="발송 인원 쌍",
+            set(),
+            id="최종 평가 범위에서 뺀 발송 인원 쌍",
         ),
         pytest.param(
             (

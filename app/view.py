@@ -108,14 +108,12 @@ CHECK_LABEL = {
     "tag": "태그",
     "name": "이름",
     "previous_notice": "이전 공지 항목",
-    "push_time": "PUSH 시각",
-    "schedule": "일정",
-    "audience_count": "발송 인원",
 }
 METHOD_LABEL = {"code": "코드로 판정", "llm": "LLM이 뽑고 코드가 대조"}
 # 검수 전 빈 검수 봇 칸에 적는 검사 범위. 검사마다 무엇과 무엇을 맞춰 보는지와 그 판정 방법(agent/의 각 검사)이다.
 # 주최 측이 물은 "무엇이 들어오고, AI가 무엇을 판단하는지"에 첫 화면에서 답한다.
-# 검사를 더하거나 판정 방법이 바뀌면 여기도 고친다. 어긋나면 tests/test_app.py가 잡는다
+# 검사를 더하거나 판정 방법이 바뀌면 여기도 고친다. 어긋나면 tests/test_app.py가 잡는다.
+# PUSH 시각, 일정, 발송 인원은 12/11 사수 결정으로 최종 평가 범위에서 빼서(agent/check.py의 CHECKS) 여기에도 없다
 CHECK_SCOPE = {
     "discount": ("공지 ↔ 설정", "llm"),
     "weekday": ("문구에 적힌 요일 ↔ 그 날짜의 실제 요일", "code"),
@@ -137,12 +135,6 @@ CHECK_SCOPE = {
         "공지의 특전 머리말 아래 항목 ↔ 이전 공지의 같은 머리말 아래 항목",
         "code",
     ),
-    "push_time": (
-        "PUSH 문구가 진행 중이라고 말할 때 PUSH 발송 시각 ↔ 설정 기간의 시작",
-        "code",
-    ),
-    "schedule": ("문구에 일정 이름과 함께 적힌 날짜·시각 ↔ 설정의 그 일정", "code"),
-    "audience_count": ("공지에 적힌 메시지 발송 인원 ↔ 발송 대상 요약의 인원", "code"),
 }
 # 검사 범위 아래의 심각도 안내. 어긋나면 치명적, 대조하지 못하면 확인 불가로 막는다(agent/report.py의 verdict_of).
 # 경고만 내는 검사(agent/report.py의 SEVERITY가 warning인 항목을 대조하는 검사)는 이름을 적는다.
@@ -194,11 +186,12 @@ SETTING_FIELDS = {
 }
 # 검사가 대조하지만 접수에 칸을 두지 않는 설정 항목. 이름은 판매, 해금 대상, 일정, 이벤트 이름에 흩어져 있어
 # 칸 하나로 고칠 수 없다. 어느 쪽을 고칠지는 담당자가 고른다(agent/name.py).
-# 시작 시각(PUSH 시각 검사)과 일정은 시각까지 맞추는데, 접수의 일시 칸은 날짜만 고치는 칸이라(setting_input)
-# 이 둘에는 칸을 두지 않는다. 문구를 고쳐 다시 검수하거나 사유를 적고 푼다(agent/push.py, agent/schedule.py)
-UNEDITED_SETTING_FIELDS = frozenset({"name", "start_time", "schedule"})
+# 시작 시각(PUSH 시각)과 일정을 대조하는 검사는 12/11 사수 결정으로 최종 평가 범위에서 빼서 여기에 없다.
+# 향후 확장으로 다시 넣으면, 접수의 일시 칸은 날짜만 고치는 칸이라(setting_input) 둘을 여기에 더한다
+UNEDITED_SETTING_FIELDS = frozenset({"name"})
 # 설정, 아이템 정보, 발송 대상 안의 경로(event_settings.sales[0].discount_pct, item_info[0].list_price,
-# audience_summary.count)에 나오는 칸 이름
+# audience_summary.count)에 나오는 칸 이름. 발송 대상의 경로와 일정 줄의 일시(at)는 향후 확장으로 남긴
+# 발송 인원·일정 검사(agent/audience.py, agent/schedule.py)가 적는다
 PATH_LABEL = {
     "event_settings": "설정",
     "item_info": "아이템 정보",
@@ -210,7 +203,7 @@ PATH_LABEL = {
     "unlock_conditions": "해금 조건",
     "condition": "조건",
     "schedule": "일정",
-    # 일정 줄의 일시(agent/schedule.py)
+    # 일정 줄의 일시(agent/schedule.py, 향후 확장)
     "at": "시각",
     "missions": "미션",
     "items": "아이템",
@@ -220,7 +213,7 @@ PATH_LABEL = {
     "sale_type": "세일 이름",
     "label": "이름",
     "event_name": "이벤트 이름",
-    # 발송 인원 검사(agent/audience.py)가 적는 발송 대상 요약 안의 경로
+    # 발송 인원 검사(agent/audience.py, 향후 확장)가 적는 발송 대상 요약 안의 경로
     "audience_summary": "발송 대상",
     "count": "인원",
 }

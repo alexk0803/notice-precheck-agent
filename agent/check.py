@@ -9,17 +9,14 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
 
 from agent import (
-    audience,
     discount,
     name,
     period,
     previous,
     price,
-    push,
     rarity,
     recipe,
     replica,
-    schedule,
     tag,
     unlock,
     weekday,
@@ -32,7 +29,10 @@ from agent.report import Finding, LlmUsage, Report, Side, verdict_of
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "goldset" / "bundle.schema.json"
 VALIDATOR = Draft202012Validator(json.loads(SCHEMA_PATH.read_text(encoding="utf-8")))
 # 검사 목록. 검사 이름 → (묶음, LLM) -> 판정 목록인 함수이고, 이 순서로 돈다.
-# 새 검사는 여기와 COVERAGE에 같은 이름으로 더한다
+# 새 검사는 여기와 COVERAGE에 같은 이름으로 더한다.
+# PUSH 시각(agent/push.py), 일정(agent/schedule.py), 발송 인원(agent/audience.py)은 12/11 사수 결정으로
+# 최종 평가 범위에서 뺐다. 재현 점수를 더 올리지 못하고 가린 정상 묶음을 잘못 막을 위험만 있어서다.
+# 모듈과 단위 시험은 향후 확장으로 남기고 여기와 COVERAGE에는 넣지 않는다. 그래서 평가는 그 쌍을 검사 없음으로 센다
 CHECKS = {
     discount.CHECK: discount.check_discount,
     weekday.CHECK: weekday.check_weekday,
@@ -45,9 +45,6 @@ CHECKS = {
     tag.CHECK: tag.check_tag,
     name.CHECK: name.check_names,
     previous.CHECK: previous.check_previous_notice,
-    push.CHECK: push.check_push_time,
-    schedule.CHECK: schedule.check_schedule,
-    audience.CHECK: audience.check_audience_count,
 }
 
 # 검사마다 대조하는 쌍의 모양. 모양은 ref에서 대상을 뺀 {(문서, 항목), (문서, 항목)}이다.
@@ -105,19 +102,6 @@ COVERAGE: dict[str, frozenset[frozenset[tuple[str, str]]]] = {
     ),
     previous.CHECK: frozenset(
         {frozenset({("notice", previous.FIELD), ("previous_notice", previous.FIELD)})}
-    ),
-    # PUSH 문구의 진행 중 표현(PUSH 발송 시각) ↔ 설정 기간의 시작
-    push.CHECK: frozenset(
-        {frozenset({(push.DOC, push.FIELD), ("event_settings", push.FIELD)})}
-    ),
-    schedule.CHECK: frozenset(
-        frozenset({(doc, schedule.FIELD), ("event_settings", schedule.FIELD)})
-        for doc in weekday.DOCS
-    ),
-    # 발송 인원만 맞춘다. 발송 조건(audience_condition)이 같은 뜻인지는 LLM 글 뜻 대조의 몫이라 검사가 없다
-    audience.CHECK: frozenset(
-        frozenset({(doc, audience.FIELD), ("audience_summary", audience.FIELD)})
-        for doc in weekday.DOCS
     ),
 }
 
