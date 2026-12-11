@@ -9,7 +9,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from agent import Finding, Side
-from agent.check import COVERAGE, check_bundle, load_bundle
+from agent.check import CHECKS, COVERAGE, check_bundle, load_bundle
 from agent.llm import LlmClient
 from agent.report import SEVERITY
 from app.limits import demo_llm
@@ -136,6 +136,44 @@ def test_popeye_blocked_then_settings_fixed_is_releasable(recorded):
     assert verdict.value == "차단 → 출고 가능"
     # 할인율 1건과 이름 2건(「あなただけのセール」, 「わんわんポップアイ」)
     assert at.expander[-1].label == "일치 3건"
+
+
+@pytest.mark.parametrize(
+    ("bundle_id", "label", "values", "source", "place"),
+    [
+        (
+            "dev-mock-r10-push-time",
+            "PUSH 시각",
+            {"12:00", "18:00"},
+            "PUSH · ほたる夜市 · 시작 시각",
+            "설정 › 기간 › 시작",
+        ),
+        (
+            "dev-mock-r12-schedule",
+            "일정",
+            {"2027-03-15T15:00:00+09:00", "2027-04-15T15:00:00+09:00"},
+            "공지 · 常設ガチャ · 일정",
+            "설정 › 일정 1 › 시각",
+        ),
+        (
+            "dev-mock-r13-audience",
+            "발송 인원",
+            {"20", "1200"},
+            "발송 대상 · 任命メッセージ · 발송 인원",
+            "발송 대상 › 인원",
+        ),
+    ],
+)
+def test_push_schedule_and_audience_rows_read_in_korean(
+    recorded, bundle_id, label, values, source, place
+):
+    """PUSH 시각, 일정, 발송 인원의 근거 행. 설정과 발송 대상 쪽의 위치도 한국어로 보인다."""
+    at = check(open_sample(bundle_id))
+    assert not at.exception
+    assert f"[치명적] **{label}**" in badges(at)
+    assert values <= shown_values(at)
+    assert source in captions(at)
+    assert place in [t.value for t in at.text]
 
 
 def test_weekday_fixed_in_notice_is_releasable(recorded):
@@ -337,7 +375,7 @@ def test_item_info_shown_read_only_in_intake(recorded):
 
 
 def test_every_source_path_reads_in_korean():
-    """검사가 적는 설정·아이템 정보 안의 경로는 칸마다 한국어 이름표가 있다.
+    """검사가 적는 설정·아이템 정보·발송 대상 안의 경로는 칸마다 한국어 이름표가 있다.
 
     없으면 근거 행의 원본 위치에 영어 칸 이름(condition)이 그대로 보인다.
     """
@@ -347,7 +385,7 @@ def test_every_source_path_reads_in_korean():
         for finding in check_bundle(load_bundle(path), llm).findings:
             for side in finding.sides:
                 if side.quote and side.ref.startswith(
-                    ("event_settings[", "item_info[")
+                    ("event_settings[", "item_info[", "audience_summary[")
                 ):
                     names |= {part.partition("[")[0] for part in side.quote.split(".")}
     assert names - set(PATH_LABEL) - set(FIELD_LABEL) == set()
@@ -815,3 +853,20 @@ def test_comparison_tab_fills_cells_from_the_numbers_file(
         "LLM 붙여 넣기와 사람은 심각도를 보지 않았고, "
         "에이전트는 심각도까지 맞아야 잡은 것으로 쳤어요."
     ) in captions(at)
+
+
+def test_check_crash_shows_unverifiable_card_and_screen_keeps_going(
+    recorded, monkeypatch
+):
+    """검사 하나가 예상하지 못한 예외를 내도 화면은 멈추지 않는다. 그 검사를 확인 불가로 보이고 차단한다(NFR-06)."""
+
+    def boom(bundle, llm):
+        raise KeyError("開催期間")
+
+    monkeypatch.setitem(CHECKS, "weekday", boom)
+    at = check(open_sample("dev-sale-popeye"))
+    assert not at.exception
+    [verdict] = at.error
+    assert verdict.value == "차단 · 치명적 1 · 경고 0 · 확인 불가 1"
+    reasons = [t.value for t in at.text if t.value.startswith("이유: ")]
+    assert any("KeyError" in r and "開催期間" in r for r in reasons)

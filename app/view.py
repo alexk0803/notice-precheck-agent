@@ -108,6 +108,9 @@ CHECK_LABEL = {
     "tag": "태그",
     "name": "이름",
     "previous_notice": "이전 공지 항목",
+    "push_time": "PUSH 시각",
+    "schedule": "일정",
+    "audience_count": "발송 인원",
 }
 METHOD_LABEL = {"code": "코드로 판정", "llm": "LLM이 뽑고 코드가 대조"}
 # 검수 전 빈 검수 봇 칸에 적는 검사 범위. 검사마다 무엇과 무엇을 맞춰 보는지와 그 판정 방법(agent/의 각 검사)이다.
@@ -134,6 +137,12 @@ CHECK_SCOPE = {
         "공지의 특전 머리말 아래 항목 ↔ 이전 공지의 같은 머리말 아래 항목",
         "code",
     ),
+    "push_time": (
+        "PUSH 문구가 진행 중이라고 말할 때 PUSH 발송 시각 ↔ 설정 기간의 시작",
+        "code",
+    ),
+    "schedule": ("문구에 일정 이름과 함께 적힌 날짜·시각 ↔ 설정의 그 일정", "code"),
+    "audience_count": ("공지에 적힌 메시지 발송 인원 ↔ 발송 대상 요약의 인원", "code"),
 }
 # 검사 범위 아래의 심각도 안내. 어긋나면 치명적, 대조하지 못하면 확인 불가로 막는다(agent/report.py의 verdict_of).
 # 경고만 내는 검사(agent/report.py의 SEVERITY가 warning인 항목을 대조하는 검사)는 이름을 적는다.
@@ -184,9 +193,12 @@ SETTING_FIELDS = {
     "tag": ("missions", "tag", "태그"),
 }
 # 검사가 대조하지만 접수에 칸을 두지 않는 설정 항목. 이름은 판매, 해금 대상, 일정, 이벤트 이름에 흩어져 있어
-# 칸 하나로 고칠 수 없다. 어느 쪽을 고칠지는 담당자가 고른다(agent/name.py)
-UNEDITED_SETTING_FIELDS = frozenset({"name"})
-# 설정과 아이템 정보 안의 경로(event_settings.sales[0].discount_pct, item_info[0].list_price)에 나오는 칸 이름
+# 칸 하나로 고칠 수 없다. 어느 쪽을 고칠지는 담당자가 고른다(agent/name.py).
+# 시작 시각(PUSH 시각 검사)과 일정은 시각까지 맞추는데, 접수의 일시 칸은 날짜만 고치는 칸이라(setting_input)
+# 이 둘에는 칸을 두지 않는다. 문구를 고쳐 다시 검수하거나 사유를 적고 푼다(agent/push.py, agent/schedule.py)
+UNEDITED_SETTING_FIELDS = frozenset({"name", "start_time", "schedule"})
+# 설정, 아이템 정보, 발송 대상 안의 경로(event_settings.sales[0].discount_pct, item_info[0].list_price,
+# audience_summary.count)에 나오는 칸 이름
 PATH_LABEL = {
     "event_settings": "설정",
     "item_info": "아이템 정보",
@@ -198,6 +210,8 @@ PATH_LABEL = {
     "unlock_conditions": "해금 조건",
     "condition": "조건",
     "schedule": "일정",
+    # 일정 줄의 일시(agent/schedule.py)
+    "at": "시각",
     "missions": "미션",
     "items": "아이템",
     "replica_allowed": "레플리카 허용",
@@ -206,6 +220,9 @@ PATH_LABEL = {
     "sale_type": "세일 이름",
     "label": "이름",
     "event_name": "이벤트 이름",
+    # 발송 인원 검사(agent/audience.py)가 적는 발송 대상 요약 안의 경로
+    "audience_summary": "발송 대상",
+    "count": "인원",
 }
 
 
@@ -515,9 +532,11 @@ def value_text(ref: str, value) -> str:
 
 
 def quote_text(side: Side) -> str | None:
-    """문구 쪽은 원문 부분을 그대로 쓴다. 설정과 아이템 정보 쪽은 그 안의 경로를
-    "설정 › 판매 1 › 할인율", "아이템 정보 1 › 정가"로 읽는다."""
-    if side.quote is None or not side.ref.startswith(("event_settings[", "item_info[")):
+    """문구 쪽은 원문 부분을 그대로 쓴다. 설정, 아이템 정보, 발송 대상 쪽은 그 안의 경로를
+    "설정 › 판매 1 › 할인율", "아이템 정보 1 › 정가", "발송 대상 › 인원"으로 읽는다."""
+    if side.quote is None or not side.ref.startswith(
+        ("event_settings[", "item_info[", "audience_summary[")
+    ):
         return side.quote
     parts = []
     for part in side.quote.split("."):

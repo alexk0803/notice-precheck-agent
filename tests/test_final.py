@@ -399,3 +399,18 @@ def test_summary_rewrites_its_own_previous_summary(monkeypatch, tmp_path, capsys
     assert again == capsys.readouterr().out
     assert "회차 수" not in again
     assert f"| {RUN_IDS[2]} |" in again
+
+
+def test_bad_bundle_limit_fails_preflight_before_the_run_starts(monkeypatch, tmp_path):
+    """묶음 상한 환경 변수가 틀리면 첫 묶음에서 멈추지 않고 사전 확인에서 멈춘다. 멈춘 회차는 다시 돌리지 않기 때문이다."""
+    live_environment(monkeypatch, tmp_path)
+    monkeypatch.setenv("LLM_BUNDLE_CALLS", "six")
+    monkeypatch.setattr(final, "make_llm", lambda *args, **kwargs: FakeLlm())
+
+    def unexpected_check(*args, **kwargs):
+        raise AssertionError("a bad bundle limit must be rejected before any bundle")
+
+    monkeypatch.setattr(final, "check_bundle", unexpected_check)
+    with pytest.raises(ValueError, match="LLM_BUNDLE_CALLS"):
+        final.run_live(hidden_input(tmp_path), "bad-limit")
+    assert not (tmp_path / "eval" / "private" / "bad-limit").exists()

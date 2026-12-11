@@ -95,8 +95,29 @@ def test_every_finding_is_within_its_check_coverage():
         ),
         pytest.param(
             ("push[ほたる夜市].start_time", "event_settings[ほたる夜市].start_time"),
+            {"push_time"},
+            id="PUSH 시각 쌍",
+        ),
+        pytest.param(
+            ("notice[常設ガチャ].schedule", "event_settings[常設ガチャ].schedule"),
+            {"schedule"},
+            id="일정 쌍",
+        ),
+        pytest.param(
+            (
+                "notice[任命メッセージ].audience_count",
+                "audience_summary[任命メッセージ].audience_count",
+            ),
+            {"audience_count"},
+            id="발송 인원 쌍",
+        ),
+        pytest.param(
+            (
+                "notice[任命メッセージ].audience_condition",
+                "audience_summary[任命メッセージ].audience_condition",
+            ),
             set(),
-            id="아직 검사가 없는 항목",
+            id="아직 검사가 없는 항목(발송 조건의 뜻 대조)",
         ),
         pytest.param(
             (
@@ -130,7 +151,7 @@ def test_every_finding_is_within_its_check_coverage():
             id="레어도의 빠진 곳 하나",
         ),
         pytest.param(
-            ("audience_summary[任命トーク].audience_count",),
+            ("audience_summary[任命トーク].audience_condition",),
             set(),
             id="검사가 없는 빠진 곳 하나",
         ),

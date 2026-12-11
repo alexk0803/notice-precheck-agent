@@ -78,8 +78,9 @@ SIDES = {
 }
 
 
-class StopSide(Exception):
-    """이 쪽을 더 부르지 않는다. 검사가 삼키지 않게 LlmError가 아니다."""
+class StopSide(BaseException):
+    """이 쪽을 더 부르지 않는다. check_bundle은 검사의 예외(Exception)를 확인 불가로 바꾸므로, 삼키지 않게
+    Exception이 아닌 BaseException이다."""
 
 
 # 지금 호출 한 건에서 일어난 HTTP 요청이나 CLI 실행. 프로세스 하나가 호출을 한 번에 하나씩 해서 하나로 충분하다

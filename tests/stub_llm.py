@@ -5,6 +5,11 @@ import json
 from agent import llm
 
 
+class UnexpectedCall(BaseException):
+    """시험이 막은 호출. check_bundle은 검사의 예외(Exception)를 확인 불가로 바꾸므로, 시험을 실패시키려면
+    그 밖의 BaseException이어야 한다."""
+
+
 class StubLlm:
     """정해 둔 응답을 돌려준다. 예외를 넣으면 그것을 올리고, None이면 불리는 것 자체를 실패로 본다."""
 
@@ -20,7 +25,7 @@ class StubLlm:
     def extract(self, instruction, text):
         self.calls += 1
         if self.reply is None:
-            raise AssertionError("이 묶음에서는 LLM을 부르면 안 된다")
+            raise UnexpectedCall("이 묶음에서는 LLM을 부르면 안 된다")
         if isinstance(self.reply, Exception):
             raise self.reply
         return self.reply
@@ -116,7 +121,7 @@ def install_fake_groq(monkeypatch, *steps) -> FakeGroq:
     """실제 Groq 대신 FakeGroq가 답하게 한다. 진짜 연결은 시험을 실패시킨다."""
 
     def no_network(*args, **kwargs):
-        raise AssertionError("시험에서 네트워크로 나가면 안 된다")
+        raise UnexpectedCall("시험에서 네트워크로 나가면 안 된다")
 
     fake = FakeGroq(*steps)
     monkeypatch.setattr(llm, "post_json", fake)
