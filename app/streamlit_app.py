@@ -27,13 +27,7 @@ from app.limits import (
     show_limit_notice,
     too_long,
 )
-from app.review_log import (
-    append_line,
-    check_line,
-    decision_line,
-    edited_parts,
-    release_line,
-)
+from app.review_log import append_line, check_line, decision_line, unblock_line
 from app.view import (
     CHECK_LABEL,
     CHOICE_HINT,
@@ -180,7 +174,7 @@ def unblock():
     st.session_state.refused = None
     write_log(release.at, "차단 해제", "묶음 전체", release.reason, release.who)
     bundle_id = st.session_state.report.bundle_id
-    append_line(release_line(log_session(), bundle_id, release))
+    append_line(unblock_line(log_session(), bundle_id, release))
 
 
 def show_refusal(where: str):
@@ -538,17 +532,21 @@ with check_tab:
                 st.session_state.report = check_within_limits(edited, RESPONSES_DIR)
                 st.session_state.report_edited = edited != samples[edited["bundle_id"]]
                 forget_handling()
-                # 검수 기록 파일에 한 줄 남긴다. 못 써도 화면은 이어 간다
+                # 검수 기록 파일에 한 줄 남긴다. 못 써도 화면은 이어 간다.
+                # 묶음마다 이 접속에서 마지막으로 검수한 판을 따로 둔다. 리포트와 지난 차례는 샘플을
+                # 바꾸거나 문구 길이 초과로 비지만, 기록의 recheck와 changed는 그 앞 검수와 견준다
+                last_checked = st.session_state.setdefault("log_last_checked", {})
                 append_line(
                     check_line(
                         st.session_state.report,
                         st.session_state.checked_at,
                         log_session(),
-                        edited["event_name"],
-                        recheck=previous is not None,
-                        edited=edited_parts(samples[edited["bundle_id"]], edited),
+                        sample=samples[edited["bundle_id"]],
+                        checked=edited,
+                        before=last_checked.get(edited["bundle_id"]),
                     )
                 )
+                last_checked[edited["bundle_id"]] = edited
         with notes:
             show_calls_left(RESPONSES_DIR)
 

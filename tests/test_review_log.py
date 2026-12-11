@@ -67,8 +67,22 @@ def check_line(**changed) -> dict:
         "model": "openai/gpt-oss-120b",
         "live_calls": 0,
         "recheck": False,
+        "changed": [],
         "edited": [],
+        "edited_values": {},
     } | changed
+
+
+def notice_box(at):
+    [notice] = [t for t in at.text_area if t.label == "공지"]
+    return notice
+
+
+def fix_weekday(at):
+    """dev-ko-weekday 공지의 틀린 요일을 고친다. 고친 공지 글을 돌려준다."""
+    fixed = notice_box(at).value.replace("12월 24일(금)", "12월 24일(목)")
+    notice_box(at).set_value(fixed).run()
+    return fixed
 
 
 def test_each_check_appends_a_line_and_marks_recheck_with_edited_wording(
@@ -81,16 +95,82 @@ def test_each_check_appends_a_line_and_marks_recheck_with_edited_wording(
     # 파일 이름은 검수한 날(KST)이다
     assert [p.name for p in review_log_dir.iterdir()] == [f"{first['at'][:10]}.jsonl"]
 
-    [notice] = [t for t in at.text_area if t.label == "공지"]
-    notice.set_value(notice.value.replace("12월 24일(금)", "12월 24일(목)")).run()
+    fixed = fix_weekday(at)
     check(at)
     [verdict] = at.success
     assert verdict.value == "차단 → 출고 가능"
     first, second = lines(review_log_dir)
+    # 앞 검수에서 공지를 고쳐 다시 검수했고(changed), 샘플과 다른 공지 글이 남아 묶음을 다시 만들 수 있다
     assert steady(second) == check_line(
-        verdict="releasable", critical=0, recheck=True, edited=["notice"]
+        verdict="releasable",
+        critical=0,
+        recheck=True,
+        changed=["notice"],
+        edited=["notice"],
+        edited_values={"notice": {"ko": fixed}},
     )
     assert second["session"] == first["session"]
+
+
+def test_checking_again_without_changes_is_not_a_fixed_wording_recheck(
+    recorded, review_log_dir
+):
+    """고친 공지로 처음 검수한 뒤 아무것도 안 바꾸고 또 누르면, 다시 검수지만 앞 검수에서 바뀐 곳은 없다."""
+    at = open_sample("dev-ko-weekday")
+    fix_weekday(at)
+    check(check(at))
+    first, second = (steady(line) for line in lines(review_log_dir))
+    brief = ("recheck", "changed", "edited")
+    assert [{k: line[k] for k in brief} for line in (first, second)] == [
+        {"recheck": False, "changed": [], "edited": ["notice"]},
+        {"recheck": True, "changed": [], "edited": ["notice"]},
+    ]
+
+
+def test_recheck_counts_checks_before_a_refusal_or_a_sample_switch(
+    recorded, review_log_dir
+):
+    """길이 초과로 리포트가 비거나 다른 샘플에 다녀와도, 이 접속에서 앞서 검수한 같은 묶음과 견준다."""
+    at = check(open_sample("dev-ko-weekday"))
+    original = notice_box(at).value
+    notice_box(at).set_value(original + "가" * 2100).run()
+    check(at)
+    [refusal] = at.error
+    assert "2,000자를 넘는 문구는 검수하지 않아요" in refusal.value
+    notice_box(at).set_value(original).run()
+    fix_weekday(at)
+    check(at)
+
+    at.radio(key="sample").set_value("dev-sale-popeye").run()
+    at.radio(key="sample").set_value("dev-ko-weekday").run()
+    check(at)
+
+    brief = ("bundle_id", "verdict", "recheck", "changed", "edited")
+    assert [{k: line[k] for k in brief} for line in lines(review_log_dir)] == [
+        {
+            "bundle_id": "dev-ko-weekday",
+            "verdict": "blocked",
+            "recheck": False,
+            "changed": [],
+            "edited": [],
+        },
+        # 길이 초과로 검수하지 않은 것은 남지 않는다. 고친 공지는 첫 검수와 견준다
+        {
+            "bundle_id": "dev-ko-weekday",
+            "verdict": "releasable",
+            "recheck": True,
+            "changed": ["notice"],
+            "edited": ["notice"],
+        },
+        # 샘플을 바꾸면 고친 문구가 처음으로 돌아가므로, 바로 앞 검수의 고친 공지에서 바뀐 셈이다
+        {
+            "bundle_id": "dev-ko-weekday",
+            "verdict": "blocked",
+            "recheck": True,
+            "changed": ["notice"],
+            "edited": [],
+        },
+    ]
 
 
 def test_choices_append_lines_and_dismissal_is_a_goldset_candidate(
@@ -108,18 +188,23 @@ def test_choices_append_lines_and_dismissal_is_a_goldset_candidate(
     checked, dismissed, fixing = lines(review_log_dir)
     assert steady(checked)["verdict"] == "blocked"
     [target] = {row["대상"] for row in record(at)}
+    # 검사 방법(method)과 단계(stage), 검사가 댄 이유가 남아 LLM 추출이 틀린 오탐인지 가를 수 있다
     assert steady(dismissed) == {
         "kind": "decision",
         "bundle_id": "dev-sale-popeye",
         "choice": "dismiss",
         "check": "discount",
         "status": "critical",
+        "method": "llm",
+        "stage": "compare",
+        "finding_reason": "공지는 30%, 설정은 10%",
         "target": target,
         "sides": POPEYE_SIDES,
         "reason": "공지의 30%가 맞고 설정은 다른 세일 값",
         "who": "데모 담당자",
         "goldset_candidate": True,
     }
+    # 기각을 뒤집은 줄은 같은 근거 행(target)으로 남는다. 같은 접속, 묶음, 근거 행의 마지막 줄이 지금 고른 처리다
     assert steady(fixing) == steady(dismissed) | {
         "choice": "fix_settings",
         "reason": "",
@@ -131,14 +216,18 @@ def test_choices_append_lines_and_dismissal_is_a_goldset_candidate(
     discount.set_value(30).run()
     check(at)
     recheck = steady(lines(review_log_dir)[-1])
-    assert (recheck["verdict"], recheck["recheck"], recheck["edited"]) == (
-        "releasable",
-        True,
-        ["event_settings"],
-    )
+    assert {k: recheck[k] for k in ("verdict", "recheck", "changed", "edited")} == {
+        "verdict": "releasable",
+        "recheck": True,
+        "changed": ["event_settings"],
+        "edited": ["event_settings"],
+    }
+    [sale] = recheck["edited_values"]["event_settings"]["sales"]
+    assert sale["discount_pct"] == 30
 
 
-def test_release_appends_a_line_with_reason_and_who(recorded, review_log_dir):
+def test_unblock_appends_a_line_with_reason_and_who(recorded, review_log_dir):
+    """차단 해제는 kind가 unblock이다. 코드 이름 표에서 release는 출고라서 쓰지 않는다."""
     at = check(open_sample("dev-sale-no-rate"))
     press(at, "사유를 적고 해제")
     assert at.warning
@@ -151,7 +240,7 @@ def test_release_appends_a_line_with_reason_and_who(recorded, review_log_dir):
     checked, released = lines(review_log_dir)
     assert (checked["verdict"], checked["unverifiable"]) == ("blocked", 1)
     assert steady(released) == {
-        "kind": "release",
+        "kind": "unblock",
         "bundle_id": "dev-sale-no-rate",
         "reason": "운영팀에 할인율 10%를 확인함",
         "who": "김검수",
