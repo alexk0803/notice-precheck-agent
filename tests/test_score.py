@@ -352,3 +352,41 @@ def test_normal_false_blocks_are_counted_only_where_the_check_ran():
 def test_no_normal_bundles_prints_no_per_check_line():
     md = report_markdown([score_bundle("repro", expected([mismatch()]), report())])
     assert "정상 묶음을 잘못 막은 수" not in md
+
+
+# 검사가 예상하지 못한 예외를 내면 그 검사 대신 남는 항목(agent/check.py의 crash_finding)
+WEEKDAY_CRASH = finding(
+    "unverifiable",
+    "internal",
+    ("notice[*].end_date", None),
+    ("notice[*].end_weekday", None),
+    check="weekday",
+)
+DISCOUNT_CRASH = finding(
+    "unverifiable",
+    "internal",
+    ("notice[*].discount_pct", None),
+    ("event_settings[*].discount_pct", None),
+)
+
+
+def test_internal_error_blocking_a_normal_bundle_is_rule_failed():
+    """내부 오류는 호출 실패가 아니라 검사 코드의 잘못이라 규칙 판정 실패로 센다."""
+    score = score_bundle("dev", expected(verdict="releasable"), report(WEEKDAY_CRASH))
+    assert not score.as_expected
+    assert [f.cause for f in score.faults] == ["rule_failed"]
+    assert score.internal_error and not score.call_failed
+    assert score.checks_blocked == {"weekday"}
+
+
+def test_repro_pair_lost_to_internal_error_of_its_check_is_rule_failed():
+    """맡은 검사가 내부 오류로 멈춰 쌍이 없으면, 문구 쪽이 있어도 추출 실패가 아니라 규칙 판정 실패다."""
+    score = score_bundle("repro", expected([mismatch()]), report(DISCOUNT_CRASH))
+    assert score.misses == ("pair_missing",)
+    assert [f.cause for f in score.faults] == ["rule_failed"]
+
+
+def test_report_counts_bundles_with_internal_error():
+    crashed = score_bundle("dev", expected(verdict="releasable"), report(WEEKDAY_CRASH))
+    clean = score_bundle("dev", expected(verdict="releasable"), report())
+    assert "- 내부 오류가 있는 묶음: 1\n" in report_markdown([crashed, clean])

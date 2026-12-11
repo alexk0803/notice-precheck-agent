@@ -87,6 +87,8 @@ class BundleScore:
     # 확인 불가: 빠진 곳이 모두 리포트에 확인 불가로 나왔다. 다른 종류는 None
     reason_match: bool | None = None
     call_failed: bool = False
+    # 검사가 예상하지 못한 예외로 끝나 확인 불가(stage internal)를 낸 묶음
+    internal_error: bool = False
     # 묶음마다 한 줄에 쓰는 글
     expected_text: str = "-"
     report_text: str = "-"
@@ -180,6 +182,9 @@ def repro_cause(pair: dict, finding: Finding | None, findings) -> Cause:
     if finding is None:
         if any(f.check in checks and f.stage == "call" for f in findings):
             return "call_failed"
+        # 맡은 검사가 예외로 끝났다. 문구를 읽다 났는지 모르지만 검사 코드의 잘못이라 규칙 판정 실패로 센다
+        if any(f.check in checks and f.stage == "internal" for f in findings):
+            return "rule_failed"
         return "extract_failed" if wording else "rule_failed"
     if finding.stage == "call":
         return "call_failed"
@@ -192,7 +197,10 @@ def repro_cause(pair: dict, finding: Finding | None, findings) -> Cause:
 
 
 def blocking_cause(finding: Finding) -> Cause:
-    """정상 묶음을 막은 항목 하나. 정상 묶음의 치명적은 문구를 잘못 읽은 것으로 본다."""
+    """정상 묶음을 막은 항목 하나. 정상 묶음의 치명적은 문구를 잘못 읽은 것으로 본다.
+
+    예외로 끝난 검사(stage internal)는 확인 불가이고 call도 extract도 아니라 규칙 판정 실패다.
+    """
     if finding.stage == "call":
         return "call_failed"
     if finding.stage == "extract" or finding.status == "critical":
@@ -281,6 +289,7 @@ def score_bundle(folder: Folder, expected: dict, report: Report) -> BundleScore:
         folder=folder,
         kind=kind,
         call_failed=any(f.stage == "call" for f in findings),
+        internal_error=any(f.stage == "internal" for f in findings),
         expected_text=expected_text(expected),
         report_text=f"{'; '.join(map(finding_text, shown)) or '-'} · {report.verdict}",
         elapsed_seconds=report.elapsed_seconds,
@@ -377,6 +386,7 @@ def other_counts(scores: Sequence[BundleScore]) -> list[str]:
         f"- 경고만 나온 정상 묶음: {sum(s.warnings_only for s in scores)}",
         f"- 이유 일치: {reasons_matched}/{len(unverifiable)}",
         f"- 호출 실패가 있는 묶음: {sum(s.call_failed for s in scores)}",
+        f"- 내부 오류가 있는 묶음: {sum(s.internal_error for s in scores)}",
     ]
     lines += [
         f"- {CAUSE_LABEL[c]}: {all_causes[c]}"
