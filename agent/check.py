@@ -2,6 +2,7 @@
 
 import json
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -20,26 +21,31 @@ from agent import (
     unlock,
     weekday,
 )
-from agent.llm import LlmClient
-from agent.report import LlmUsage, Report, verdict_of
+from agent.budget import Budget, bundle_limits
+from agent.discount import ANY
+from agent.llm import DEFAULT_PROVIDER, LlmClient
+from agent.report import Finding, LlmUsage, Report, Side, verdict_of
 
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "goldset" / "bundle.schema.json"
 VALIDATOR = Draft202012Validator(json.loads(SCHEMA_PATH.read_text(encoding="utf-8")))
+# 예외로 끝난 검사의 이유에 옮기는 예외 글의 길이
+CRASH_DETAIL_CHARS = 200
 
-# 검사 목록. 검사는 (묶음, LLM) -> 판정 목록인 함수이고, 새 검사는 여기와 COVERAGE에 더한다
-CHECKS = (
-    discount.check_discount,
-    weekday.check_weekday,
-    price.check_price,
-    replica.check_replica,
-    period.check_period,
-    recipe.check_recipe_no,
-    rarity.check_rarity,
-    unlock.check_unlock,
-    tag.check_tag,
-    name.check_names,
-    previous.check_previous_notice,
-)
+# 검사 목록. 검사 이름 → (묶음, LLM) -> 판정 목록인 함수이고, 이 순서로 돈다.
+# 새 검사는 여기와 COVERAGE에 같은 이름으로 더한다
+CHECKS = {
+    discount.CHECK: discount.check_discount,
+    weekday.CHECK: weekday.check_weekday,
+    price.CHECK: price.check_price,
+    replica.CHECK: replica.check_replica,
+    period.CHECK: period.check_period,
+    recipe.CHECK: recipe.check_recipe_no,
+    rarity.CHECK: rarity.check_rarity,
+    unlock.CHECK: unlock.check_unlock,
+    tag.CHECK: tag.check_tag,
+    name.CHECK: name.check_names,
+    previous.CHECK: previous.check_previous_notice,
+}
 
 # 검사마다 대조하는 쌍의 모양. 모양은 ref에서 대상을 뺀 {(문서, 항목), (문서, 항목)}이다.
 # 평가 스크립트는 기준 답안의 쌍을 맡은 검사가 없으면 "검사 없음"으로 센다(구현 계획서 3.2).
@@ -130,16 +136,27 @@ def covering(*refs: str) -> set[str]:
     return {check for check, shapes in COVERAGE.items() if any(map(fits, shapes))}
 
 
-def check_bundle(bundle: dict, llm: LlmClient) -> Report:
-    """모든 검사를 돌리고 묶음 판정을 붙인다. LLM 말고는 밖과 주고받지 않는다."""
-    started = time.monotonic()
+def check_bundle(
+    bundle: dict, llm: LlmClient, clock: Callable[[], float] = time.monotonic
+) -> Report:
+    """모든 검사를 돌리고 묶음 판정을 붙인다. LLM 말고는 밖과 주고받지 않는다.
+
+    시작할 때 묶음 하나의 호출 상한(agent/budget.py)을 걸고, 검사에는 llm 대신 그 예산을 넘긴다.
+    clock은 처리 시간과 시간 상한을 재는 시계이고, 시험이 가짜 시계를 넘긴다.
+    """
+    limits = bundle_limits(getattr(llm, "provider", DEFAULT_PROVIDER))
     calls, tokens, live_calls = llm.calls, llm.total_tokens, llm.live_calls
-    findings = tuple(f for check in CHECKS for f in check(bundle, llm))
+    budget = Budget(llm, limits, clock)
+    findings = tuple(
+        f
+        for name, check in CHECKS.items()
+        for f in run_check(name, check, bundle, budget)
+    )
     return Report(
         bundle_id=bundle["bundle_id"],
         verdict=verdict_of(findings),
         findings=findings,
-        elapsed_seconds=round(time.monotonic() - started, 2),
+        elapsed_seconds=round(budget.elapsed(), 2),
         llm=LlmUsage(
             llm.mode,
             llm.model,
@@ -147,4 +164,39 @@ def check_bundle(bundle: dict, llm: LlmClient) -> Report:
             llm.total_tokens - tokens,
             llm.live_calls - live_calls,
         ),
+    )
+
+
+def run_check(name: str, check, bundle: dict, llm) -> list[Finding]:
+    """검사 하나를 돌린다. 예상하지 못한 예외가 나면 묶음을 멈추지 않고 그 검사를 확인 불가 하나로 바꾼다(NFR-06).
+
+    LLM 호출 실패(LlmError)는 검사가 스스로 확인 불가로 바꾸므로 여기까지 오는 것은 검사 코드의 잘못이거나,
+    저장된 응답 파일이 깨진 것처럼 호출 객체가 낸 다른 예외다. KeyboardInterrupt 같은 BaseException은 그대로 올린다.
+    """
+    try:
+        return list(check(bundle, llm))
+    # 어떤 예외든 묶음을 출고 가능으로 두지 않고 차단하려는 것이라 일부러 넓게 잡는다
+    except Exception as error:  # noqa: BLE001
+        return [crash_finding(name, error)]
+
+
+def crash_finding(check: str, error: Exception) -> Finding:
+    """예외로 끝나지 못한 검사 대신 남기는 확인 불가 항목. 단계는 internal이다.
+
+    어느 대상에서 났는지 모르므로 대상은 *이고, 두 쪽은 그 검사가 대조하는 쌍(COVERAGE) 하나다.
+    공지가 들어간 쌍을 고르고, 공지 쪽을 앞에 둔다. 평가 스크립트는 이 항목으로 맡은 검사를 찾는다.
+    """
+    shape = min(
+        COVERAGE[check],
+        key=lambda s: ("notice" not in {doc for doc, _ in s}, sorted(s)),
+    )
+    sides = sorted(shape, key=lambda side: (side[0] != "notice", side))
+    detail = f"{type(error).__name__}: {error}"[:CRASH_DETAIL_CHARS]
+    return Finding(
+        check=check,
+        status="unverifiable",
+        sides=tuple(Side(f"{doc}[{ANY}].{field}", None, None) for doc, field in sides),
+        reason=f"검사 중 예상하지 못한 오류가 나서 이 검사를 끝내지 못함 ({detail})",
+        method="code",
+        stage="internal",
     )

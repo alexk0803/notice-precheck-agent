@@ -9,7 +9,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from agent import Finding, Side
-from agent.check import COVERAGE, check_bundle, load_bundle
+from agent.check import CHECKS, COVERAGE, check_bundle, load_bundle
 from agent.llm import LlmClient
 from agent.report import SEVERITY
 from app.limits import demo_llm
@@ -774,3 +774,20 @@ def test_comparison_tab_shows_unmeasured(recorded):
         "묶음당 시간",
     ]
     assert (cells == "미측정").all().all()
+
+
+def test_check_crash_shows_unverifiable_card_and_screen_keeps_going(
+    recorded, monkeypatch
+):
+    """검사 하나가 예상하지 못한 예외를 내도 화면은 멈추지 않는다. 그 검사를 확인 불가로 보이고 차단한다(NFR-06)."""
+
+    def boom(bundle, llm):
+        raise KeyError("開催期間")
+
+    monkeypatch.setitem(CHECKS, "weekday", boom)
+    at = check(open_sample("dev-sale-popeye"))
+    assert not at.exception
+    [verdict] = at.error
+    assert verdict.value == "차단 · 치명적 1 · 경고 0 · 확인 불가 1"
+    reasons = [t.value for t in at.text if t.value.startswith("이유: ")]
+    assert any("KeyError" in r and "開催期間" in r for r in reasons)

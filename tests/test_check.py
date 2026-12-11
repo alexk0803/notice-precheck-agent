@@ -8,6 +8,7 @@ from coverage_gap import uncovered
 from stub_llm import StubLlm, claim, pair
 
 from agent import InvalidBundle, check_bundle, load_bundle
+from agent.check import CHECKS, COVERAGE, covering
 from agent.report import SEVERITY
 
 GOLDSET = Path(__file__).resolve().parent.parent / "goldset"
@@ -168,3 +169,53 @@ def test_load_bundle_rejects_non_json(tmp_path):
 def test_severity_table_covers_every_schema_field():
     schema = json.loads((GOLDSET / "bundle.schema.json").read_text(encoding="utf-8"))
     assert set(SEVERITY) == set(schema["$defs"]["field"]["enum"])
+
+
+def boom(bundle, llm):
+    raise KeyError("開催期間")
+
+
+POPEYE_BUNDLE = DEV / "dev-sale-popeye.json"
+
+
+def popeye_report():
+    """할인율이 공지 30%, 설정 10%라 치명적 하나로 막히는 묶음을 바르게 뽑은 리포트."""
+    stub = StubLlm({"claims": CORRECT_CLAIMS["dev-sale-popeye"]})
+    return check_bundle(load_bundle(POPEYE_BUNDLE), stub)
+
+
+def test_every_check_has_a_coverage_entry():
+    """검사가 예외를 내면 그 검사의 대조 범위로 확인 불가 항목을 만든다. 범위가 없는 검사는 없어야 한다."""
+    assert list(CHECKS) == list(COVERAGE)
+
+
+def test_check_crash_becomes_one_unverifiable_item_and_others_still_run(monkeypatch):
+    """검사 하나가 예상하지 못한 예외를 내도 묶음은 멈추지 않는다. 그 검사는 확인 불가 하나로 남고 묶음은 차단된다(NFR-06)."""
+    monkeypatch.setitem(CHECKS, "weekday", boom)
+    report = popeye_report()
+    [crash] = [f for f in report.findings if f.check == "weekday"]
+    assert (crash.status, crash.stage) == ("unverifiable", "internal")
+    assert "KeyError" in crash.reason and "開催期間" in crash.reason
+    assert [f.status for f in report.findings if f.check == "discount"] == ["critical"]
+    assert report.verdict == "blocked"
+
+
+def test_unexpected_error_from_the_llm_client_does_not_stop_the_bundle():
+    """저장된 응답 파일이 깨진 것처럼 LlmError가 아닌 예외가 호출에서 나와도 그 검사만 확인 불가다."""
+    report = check_bundle(
+        load_bundle(POPEYE_BUNDLE), StubLlm(RuntimeError("저장된 응답 파일이 깨짐"))
+    )
+    [crash] = [f for f in report.findings if f.check == "discount"]
+    assert (crash.status, crash.stage) == ("unverifiable", "internal")
+    assert "저장된 응답 파일이 깨짐" in crash.reason
+    assert [f for f in report.findings if f.check == "name"]
+    assert report.verdict == "blocked"
+
+
+@pytest.mark.parametrize("check", list(CHECKS))
+def test_crash_item_stays_within_its_check_coverage(monkeypatch, check):
+    """평가 스크립트가 원인을 가를 때 쓰는 맡은 검사(covering)가 그 검사를 가리킨다."""
+    monkeypatch.setitem(CHECKS, check, boom)
+    [crash] = [f for f in popeye_report().findings if f.check == check]
+    assert check in covering(*(side.ref for side in crash.sides))
+    assert all("[*]" in side.ref for side in crash.sides)
