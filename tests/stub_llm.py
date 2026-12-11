@@ -1,8 +1,10 @@
 """시험에서 check_bundle에 넘기는 가짜 LLM."""
 
 import json
+from unittest.mock import patch
 
 from agent import llm
+from agent.check import CHECKS, check_bundle
 
 
 class UnexpectedCall(BaseException):
@@ -91,6 +93,17 @@ def findings_of(report, check):
 
 def pair(finding):
     return {(side.ref, side.value) for side in finding.sides}
+
+
+def check_with(name, check, made, client):
+    """최종 평가 범위에서 뺀 검사(향후 확장, agent/push.py·schedule.py·audience.py)를 이 호출에서만
+    CHECKS 끝에 넣고 묶음 전체를 돌린다. 그 검사가 다른 검사와 함께 돌 때의 판정을 본다.
+
+    호출이 끝나면 CHECKS는 그대로 돌아간다.
+    """
+    assert name not in CHECKS, f"{name}은 이미 check_bundle이 부르는 검사다"
+    with patch.dict(CHECKS, {name: check}):
+        return check_bundle(made, client)
 
 
 def groq_body(claims, tokens=321) -> dict:

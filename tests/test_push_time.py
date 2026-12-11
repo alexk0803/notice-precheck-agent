@@ -1,10 +1,15 @@
-"""PUSH 시각 검사. LLM 없이 PUSH 문구의 진행 중 표현을 PUSH 발송 시각, 설정 기간의 시작과 맞춘다."""
+"""PUSH 시각 검사. LLM 없이 PUSH 문구의 진행 중 표현을 PUSH 발송 시각, 설정 기간의 시작과 맞춘다.
+
+최종 평가 범위에서 뺀 검사라(12/11 사수 결정, 향후 확장) check_bundle은 부르지 않는다. 시험은 이 검사를
+CHECKS에 넣어 묶음 전체를 돌린다(stub_llm.check_with).
+"""
 
 from pathlib import Path
 
-from stub_llm import StubLlm, bundle, findings_of, pair
+from stub_llm import StubLlm, bundle, check_with, findings_of, pair
 
-from agent import LlmClient, check_bundle, load_bundle
+from agent import LlmClient, load_bundle
+from agent.push import CHECK, check_push_time
 
 DEV = Path(__file__).resolve().parent.parent / "goldset" / "dev"
 START = "2027-06-18T18:00:00+09:00"
@@ -23,7 +28,7 @@ def push_bundle(push, *sends, period=(START, END), lang=None):
 
 def run(made):
     stub = StubLlm()
-    report = check_bundle(made, stub)
+    report = check_with(CHECK, check_push_time, made, stub)
     assert stub.calls == 0
     return report, findings_of(report, "push_time")
 
@@ -51,7 +56,8 @@ def test_push_sent_after_the_start_is_a_match():
     n06은 할인율과 해금 조건을 LLM이 뽑아서 저장된 응답으로 돌린다. PUSH 시각 검사는 LLM을 쓰지 않는다.
     """
     llm = LlmClient("recorded", DEV / "responses")
-    report = check_bundle(load_bundle(DEV / "dev-mock-n06-condition-push.json"), llm)
+    n06 = load_bundle(DEV / "dev-mock-n06-condition-push.json")
+    report = check_with(CHECK, check_push_time, n06, llm)
     [finding] = findings_of(report, "push_time")
     assert report.verdict == "releasable"
     assert finding.status == "match"

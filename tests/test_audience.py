@@ -1,10 +1,14 @@
-"""발송 인원 검사. LLM 없이 공지가 메시지를 보낸다고 적은 인원을 발송 대상 요약의 인원과 맞춘다."""
+"""발송 인원 검사. LLM 없이 공지가 메시지를 보낸다고 적은 인원을 발송 대상 요약의 인원과 맞춘다.
+
+최종 평가 범위에서 뺀 검사라(12/11 사수 결정, 향후 확장) check_bundle은 부르지 않는다. 시험은 이 검사를
+CHECKS에 넣어 묶음 전체를 돌린다(stub_llm.check_with).
+"""
 
 from pathlib import Path
 
-from stub_llm import StubLlm, bundle, findings_of, pair
+from stub_llm import StubLlm, bundle, check_with, findings_of, pair
 
-from agent import check_bundle, load_bundle
+from agent import audience, load_bundle
 
 DEV = Path(__file__).resolve().parent.parent / "goldset" / "dev"
 
@@ -17,7 +21,7 @@ def audience_bundle(notice, count, lang=None):
 
 def run(made):
     stub = StubLlm()
-    report = check_bundle(made, stub)
+    report = check_with(audience.CHECK, audience.check_audience_count, made, stub)
     assert stub.calls == 0
     return report, findings_of(report, "audience_count")
 

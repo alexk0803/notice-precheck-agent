@@ -1,10 +1,14 @@
-"""일정 검사. LLM 없이 문구가 일정 이름과 함께 적은 날짜·시각을 설정의 같은 이름 일정과 맞춘다."""
+"""일정 검사. LLM 없이 문구가 일정 이름과 함께 적은 날짜·시각을 설정의 같은 이름 일정과 맞춘다.
+
+최종 평가 범위에서 뺀 검사라(12/11 사수 결정, 향후 확장) check_bundle은 부르지 않는다. 시험은 이 검사를
+CHECKS에 넣어 묶음 전체를 돌린다(stub_llm.check_with).
+"""
 
 from pathlib import Path
 
-from stub_llm import StubLlm, bundle, findings_of, pair
+from stub_llm import StubLlm, bundle, check_with, findings_of, pair
 
-from agent import check_bundle, load_bundle
+from agent import load_bundle, schedule
 
 DEV = Path(__file__).resolve().parent.parent / "goldset" / "dev"
 PERIOD = ("2027-03-01T15:00:00+09:00", "2027-03-15T14:59:00+09:00")
@@ -21,7 +25,7 @@ def schedule_bundle(notice, *entries, period=PERIOD, lang=None):
 
 def run(made):
     stub = StubLlm()
-    report = check_bundle(made, stub)
+    report = check_with(schedule.CHECK, schedule.check_schedule, made, stub)
     assert stub.calls == 0
     return report, findings_of(report, "schedule")
 
