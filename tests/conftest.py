@@ -2,6 +2,8 @@
 
 import pytest
 
+from agent.budget import CALLS_ENV, SECONDS_ENV, TOKENS_ENV
+
 
 @pytest.fixture(autouse=True)
 def no_real_claude(monkeypatch, tmp_path):
@@ -21,3 +23,11 @@ def review_log_dir(monkeypatch, tmp_path):
     folder = tmp_path / "review-log"
     monkeypatch.setenv("REVIEW_LOG_DIR", str(folder))
     return folder
+
+
+@pytest.fixture(autouse=True)
+def default_bundle_limits(monkeypatch):
+    """개발자 셸이나 .env에서 들어온 묶음 상한(LLM_BUNDLE_*)을 지운다. 시험은 기본 상한(구현 계획서 2.3)에서 돌고,
+    상한을 바꾸는 시험은 스스로 다시 정한다."""
+    for name in (CALLS_ENV, SECONDS_ENV, *TOKENS_ENV.values()):
+        monkeypatch.delenv(name, raising=False)

@@ -6,6 +6,7 @@
 - 접속(세션)마다 실제 호출 SESSION_LIVE_CALLS번. 저장된 응답을 재생한 검수는 세지 않는다.
 - Groq 하루 한도. 앱이 세지 않고, 429를 agent/llm.py가 LimitReached로 바꾼다.
 - 문구 하나에 MAX_WORDING_CHARS자. 넘으면 검수하지 않는다.
+- 묶음 하나의 호출 상한(LLM_BUNDLE_*, agent/budget.py). Secrets의 값이 0보다 큰 수가 아니면 검수하지 않는다.
 
 호출 상한에 닿은 검수는 할인율이 확인 불가가 되어 차단되고, 리포트 위에 LIMIT_MESSAGE를 띄운다.
 """
@@ -15,6 +16,7 @@ from pathlib import Path
 import streamlit as st
 
 from agent import LlmClient, Report, check_bundle, make_llm
+from agent.budget import InvalidLimit, bundle_limits
 from agent.llm import LIMIT_MESSAGE
 from agent.wording import original_text
 from app.view import DOC_LABEL, WORDING_DOCS
@@ -41,6 +43,21 @@ def too_long(bundle: dict) -> str | None:
         and len(text := original_text(bundle, doc)) > MAX_WORDING_CHARS
     ]
     return "  \n".join(lines) or None
+
+
+def bad_bundle_limits(responses_dir: Path) -> str | None:
+    """묶음 하나의 호출 상한 값이 틀렸으면 검수하지 않는 이유를, 맞으면 None을 돌려준다.
+
+    틀린 값으로 검수하면 check_bundle이 InvalidLimit을 내서 화면이 예외로 멈추므로 검수 전에 본다.
+    """
+    try:
+        bundle_limits(demo_llm(responses_dir).provider)
+    except InvalidLimit as error:
+        return (
+            "묶음 하나의 호출 상한 값이 잘못돼서 검수하지 않았어요. "
+            f"앱 설정의 Secrets나 환경 변수를 고쳐 주세요. ({error})"
+        )
+    return None
 
 
 def limit_reached(report: Report) -> bool:

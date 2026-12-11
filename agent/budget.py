@@ -11,8 +11,11 @@ check_bundle이 시작할 때 예산을 걸고, 검사에는 LLM 대신 Budget�
 (단계 call)로 바꾸고, 이유에 상한 이름이 남는다. 이미 시작한 호출은 끊지 않는다. 그 호출이 상한을 넘겨도
 답은 쓰고, 다음 호출부터 막는다.
 
+호출 객체가 LlmError가 아닌 예외를 내면(깨진 저장 응답 파일, 끊긴 응답 등) LlmError로 바꿔 올린다. 그래서 그것도
+검사가 호출 실패(단계 call)로 두고, 평가 원인도 호출 실패로 센다.
+
 상한 값은 환경 변수 LLM_BUNDLE_CALLS, LLM_BUNDLE_TOKENS_CLAUDE, LLM_BUNDLE_TOKENS_GROQ, LLM_BUNDLE_SECONDS로
-바꾼다. 값이 0보다 큰 수가 아니면 묶음을 돌리기 전에 ValueError를 올린다.
+바꾼다. 값이 0보다 큰 수가 아니면 묶음을 돌리기 전에 InvalidLimit(ValueError)를 올린다.
 """
 
 import os
@@ -29,10 +32,21 @@ SECONDS = 60
 CALLS_ENV = "LLM_BUNDLE_CALLS"
 TOKENS_ENV = {provider: f"LLM_BUNDLE_TOKENS_{provider.upper()}" for provider in TOKENS}
 SECONDS_ENV = "LLM_BUNDLE_SECONDS"
+# 예외 글을 확인 불가의 이유에 옮길 때의 길이
+ERROR_DETAIL_CHARS = 200
 
 
 class BudgetExceeded(LlmError):
     """묶음 하나의 호출 상한에 닿아 새 호출을 시작하지 않았다. 이유는 상한 이름으로 시작한다."""
+
+
+class InvalidLimit(ValueError):
+    """상한 환경 변수의 값이 0보다 큰 수가 아니다."""
+
+
+def error_detail(error: Exception) -> str:
+    """확인 불가의 이유에 옮기는 예외 이름과 글."""
+    return f"{type(error).__name__}: {error}"[:ERROR_DETAIL_CHARS]
 
 
 @dataclass(frozen=True)
@@ -66,7 +80,7 @@ def env_number(name: str, default, kind):
         value = None
     # nan도 0보다 크지 않아서 여기서 막힌다
     if value is None or not value > 0:
-        raise ValueError(f"{name}는 0보다 큰 수다 (지금: {raw})")
+        raise InvalidLimit(f"{name}는 0보다 큰 수다 (지금: {raw})")
     return value
 
 
@@ -92,7 +106,15 @@ class Budget:
     def extract(self, instruction: str, text: str) -> dict:
         if reason := self.refusal():
             raise BudgetExceeded(reason)
-        return self.llm.extract(instruction, text)
+        try:
+            return self.llm.extract(instruction, text)
+        except LlmError:
+            raise
+        # 호출 쪽에서 난 예외는 무엇이든 호출 실패다. 검사 코드의 예외와 갈라 평가 원인을 바르게 센다
+        except Exception as error:
+            raise LlmError(
+                f"모델 호출 중 예상하지 못한 오류 ({error_detail(error)})"
+            ) from error
 
     def refusal(self) -> str | None:
         """새 호출을 시작하면 안 되는 이유. 시작해도 되면 None."""

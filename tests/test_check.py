@@ -1,5 +1,6 @@
 """묶음 단위 검사. 값을 바르게 뽑으면 개발용 묶음이 모두 기준 답안대로 판정되는지 본다."""
 
+import http.client
 import json
 from pathlib import Path
 
@@ -185,8 +186,9 @@ def popeye_report():
 
 
 def test_every_check_has_a_coverage_entry():
-    """검사가 예외를 내면 그 검사의 대조 범위로 확인 불가 항목을 만든다. 범위가 없는 검사는 없어야 한다."""
-    assert list(CHECKS) == list(COVERAGE)
+    """검사가 예외를 내면 그 검사의 대조 범위로 확인 불가 항목을 만든다. 범위가 없는 검사는 없어야 한다.
+    도는 순서는 CHECKS가 정하고 COVERAGE의 순서와는 상관없다."""
+    assert set(CHECKS) == set(COVERAGE)
 
 
 def test_check_crash_becomes_one_unverifiable_item_and_others_still_run(monkeypatch):
@@ -200,14 +202,22 @@ def test_check_crash_becomes_one_unverifiable_item_and_others_still_run(monkeypa
     assert report.verdict == "blocked"
 
 
-def test_unexpected_error_from_the_llm_client_does_not_stop_the_bundle():
-    """저장된 응답 파일이 깨진 것처럼 LlmError가 아닌 예외가 호출에서 나와도 그 검사만 확인 불가다."""
-    report = check_bundle(
-        load_bundle(POPEYE_BUNDLE), StubLlm(RuntimeError("저장된 응답 파일이 깨짐"))
-    )
-    [crash] = [f for f in report.findings if f.check == "discount"]
-    assert (crash.status, crash.stage) == ("unverifiable", "internal")
-    assert "저장된 응답 파일이 깨짐" in crash.reason
+@pytest.mark.parametrize(
+    "error",
+    [
+        json.JSONDecodeError("Expecting value", "{", 1),
+        http.client.IncompleteRead(b"{"),
+        RuntimeError("usage 모양이 다름"),
+    ],
+    ids=["깨진 저장 응답", "끊긴 응답", "그 밖의 예외"],
+)
+def test_unexpected_error_from_the_llm_client_is_a_call_failure(error):
+    """저장된 응답 파일이 깨지거나 응답이 끊겨 LlmError가 아닌 예외가 호출에서 나와도 묶음은 멈추지 않는다.
+    그 검사는 호출 실패(단계 call)로 확인 불가가 되고, 평가 원인도 호출 실패로 센다."""
+    report = check_bundle(load_bundle(POPEYE_BUNDLE), StubLlm(error))
+    [failed] = [f for f in report.findings if f.check == "discount"]
+    assert (failed.status, failed.stage) == ("unverifiable", "call")
+    assert type(error).__name__ in failed.reason
     assert [f for f in report.findings if f.check == "name"]
     assert report.verdict == "blocked"
 

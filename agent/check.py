@@ -21,16 +21,13 @@ from agent import (
     unlock,
     weekday,
 )
-from agent.budget import Budget, bundle_limits
+from agent.budget import Budget, bundle_limits, error_detail
 from agent.discount import ANY
 from agent.llm import DEFAULT_PROVIDER, LlmClient
 from agent.report import Finding, LlmUsage, Report, Side, verdict_of
 
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "goldset" / "bundle.schema.json"
 VALIDATOR = Draft202012Validator(json.loads(SCHEMA_PATH.read_text(encoding="utf-8")))
-# 예외로 끝난 검사의 이유에 옮기는 예외 글의 길이
-CRASH_DETAIL_CHARS = 200
-
 # 검사 목록. 검사 이름 → (묶음, LLM) -> 판정 목록인 함수이고, 이 순서로 돈다.
 # 새 검사는 여기와 COVERAGE에 같은 이름으로 더한다
 CHECKS = {
@@ -170,8 +167,8 @@ def check_bundle(
 def run_check(name: str, check, bundle: dict, llm) -> list[Finding]:
     """검사 하나를 돌린다. 예상하지 못한 예외가 나면 묶음을 멈추지 않고 그 검사를 확인 불가 하나로 바꾼다(NFR-06).
 
-    LLM 호출 실패(LlmError)는 검사가 스스로 확인 불가로 바꾸므로 여기까지 오는 것은 검사 코드의 잘못이거나,
-    저장된 응답 파일이 깨진 것처럼 호출 객체가 낸 다른 예외다. KeyboardInterrupt 같은 BaseException은 그대로 올린다.
+    LLM 호출 실패(LlmError)는 검사가 스스로 확인 불가로 바꾸고, 호출 객체가 낸 다른 예외도 예산(Budget)이 LlmError로
+    바꾸므로, 여기까지 오는 것은 검사 코드의 잘못이다. KeyboardInterrupt 같은 BaseException은 그대로 올린다.
     """
     try:
         return list(check(bundle, llm))
@@ -191,7 +188,7 @@ def crash_finding(check: str, error: Exception) -> Finding:
         key=lambda s: ("notice" not in {doc for doc, _ in s}, sorted(s)),
     )
     sides = sorted(shape, key=lambda side: (side[0] != "notice", side))
-    detail = f"{type(error).__name__}: {error}"[:CRASH_DETAIL_CHARS]
+    detail = error_detail(error)
     return Finding(
         check=check,
         status="unverifiable",
