@@ -79,6 +79,14 @@ def test_original_and_translation_share_a_row_and_settings_are_numbered():
     )
 
 
+def test_empty_settings_say_so_without_a_blank_row():
+    # 레시피 번호 재현 묶음은 설정이 비어 있다. 이름 없는 S1 줄 대신 비어 있다고 쓴다
+    rendered = card_for(GOLDSET / "repro" / "repro-2025-12-08-recipe-no.json")
+    settings = rendered.split("<h2>설정</h2>", 1)[1].split("</section>", 1)[0]
+    assert "값이 없어요" in settings
+    assert "<td class='no'>S1</td>" not in settings
+
+
 def schema_properties(node, defs):
     if "$ref" in node:
         node = defs[node["$ref"].rsplit("/", 1)[1]]

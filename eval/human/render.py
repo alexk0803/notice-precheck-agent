@@ -317,6 +317,11 @@ def document_table(name, original, translation):
 
 
 def field_table(name, prefix, value):
+    if not value:
+        return [
+            f"<section><h2>{html.escape(name)}</h2>",
+            "<p>값이 없어요.</p></section>",
+        ]
     header = cell("th", "번호", "no") + cell("th", "항목", "field") + cell("th", "값")
     body = [
         f"<tr>{cell('td', f'{prefix}{number}', 'no')}{cell('td', field)}"
