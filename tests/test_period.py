@@ -121,26 +121,65 @@ def test_period_over_new_year_is_not_reversed():
     assert [f.sides[0].value for f in findings] == ["2026-12-28", "2027-01-05"]
 
 
-@pytest.mark.parametrize(
-    "period",
-    [
-        # 설정 기간이 한 해 전체라 두 날짜가 모두 2026년 안에 든다
-        ("2026-01-01T00:00:00+09:00", "2026-12-31T23:59:00+09:00"),
-        # 설정 기간이 공지와 멀어 연도를 설정으로 정할 수 없다
-        ("2027-07-01T00:00:00+09:00", "2027-07-02T23:59:00+09:00"),
-    ],
-    ids=["한 해 전체 설정", "먼 설정"],
-)
-def test_month_going_back_without_end_year_is_read_as_next_year(period):
-    _, findings = run(bundle("開催期間：12/28～1/5", period=period))
+def test_month_going_back_without_end_year_is_read_as_next_year():
+    """끝의 달이 시작의 달보다 앞이면 끝은 시작의 다음 해다. 설정이 2026년 한 해면 끝 2027-01-05는 설정 밖이다."""
+    whole_year = ("2026-01-01T00:00:00+09:00", "2026-12-31T23:59:00+09:00")
+    report, findings = run(bundle("開催期間：12/28～1/5", period=whole_year))
     assert order_findings(findings) == []
+    assert [(f.sides[0].value, f.status) for f in findings] == [
+        ("2026-12-28", "match"),
+        ("2027-01-05", "critical"),
+    ]
+    assert report.verdict == "blocked"
 
 
-def test_reversed_dates_with_uncertain_year_are_not_blocked_as_reversed():
-    """설정 기간이 한 해보다 길어 6/25가 2026년인지 2027년인지 정할 수 없으면 앞뒤를 맞추지 않는다."""
+SEPTEMBER_OCTOBER = ("2026-09-01T00:00:00+09:00", "2026-10-31T23:59:00+09:00")
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["開催期間：10/5～9/30", "開催期間：2026/10/5～9/30"],
+    ids=["연도 없음", "시작에만 연도"],
+)
+def test_months_reversed_inside_settings_are_blocked(text):
+    """10/5～9/30의 끝은 다음 해 9/30으로 읽는다. 두 날짜가 설정 기간 안의 날로 보여도 끝이 설정 밖이라 막는다(#15)."""
+    report, findings = run(bundle(text, period=SEPTEMBER_OCTOBER))
+    assert report.verdict == "blocked"
+    assert order_findings(findings) == []
+    [flagged] = [f for f in findings if f.status != "match"]
+    assert flagged.status == "critical"
+    assert pair(flagged) == {
+        ("notice[開催期間].end_date", "2027-09-30"),
+        ("event_settings[開催期間].end_date", "2026-10-31"),
+    }
+    assert flagged.reason == (
+        "문구의 끝 날짜 2027-09-30이 설정 기간 2026-09-01~2026-10-31 밖에 있음"
+    )
+
+
+def test_end_without_year_takes_the_written_start_year():
+    """시작에만 연도가 있으면 끝도 그 해로 읽는다. 2027/9/1～9/5는 앞뒤가 바뀐 기간이 아니라 시작의 연도가 틀린 것이다."""
+    report, findings = run(bundle("開催期間：2027/9/1～9/5", period=SEPTEMBER))
+    assert report.verdict == "blocked"
+    assert order_findings(findings) == []
+    flagged = [(f.sides[0].ref, f.status) for f in findings if f.status != "match"]
+    assert flagged == [("notice[開催期間].start_date", "critical")]
+
+
+def test_wrong_start_year_over_new_year_is_blocked_once():
+    """시작의 연도가 틀려 설정 밖이면 끝은 설정에 가까운 해로 읽는다. 연도 하나 틀린 것을 두 번 막지 않는다."""
+    report, findings = run(bundle("開催期間：2027/12/28～1/5", period=NEW_YEAR))
+    assert report.verdict == "blocked"
+    flagged = [(f.sides[0].ref, f.status) for f in findings if f.status != "match"]
+    assert flagged == [("notice[開催期間].start_date", "critical")]
+
+
+def test_end_follows_the_start_in_a_settings_period_longer_than_a_year():
+    """설정 기간이 한 해보다 길어도 연도 없는 끝은 시작에서 이어 읽는다. 1/5～6/25는 2027-01-05～2027-06-25다."""
     long_period = ("2026-06-01T00:00:00+09:00", "2027-06-30T23:59:00+09:00")
     report, findings = run(bundle("開催期間：1/5～6/25", period=long_period))
     assert order_findings(findings) == []
+    assert [f.sides[0].value for f in findings] == ["2027-01-05", "2027-06-25"]
     assert report.verdict == "releasable"
 
 
