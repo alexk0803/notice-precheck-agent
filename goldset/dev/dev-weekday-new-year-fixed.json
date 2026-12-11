@@ -1,0 +1,25 @@
+{
+  "bundle_id": "dev-weekday-new-year-fixed",
+  "event_name": "年始イベント",
+  "wording": {
+    "notice": {
+      "ja": "【年始イベントのお知らせ】\n【開催期間】\n1/1(木)00:00～1/5(月)23:59",
+      "ko": "【새해 이벤트 안내】\n【개최 기간】\n1/1(목) 00:00~1/5(월) 23:59"
+    }
+  },
+  "event_settings": {
+    "period": {
+      "start": "2026-01-01T00:00:00+09:00",
+      "end": "2026-01-05T23:59:00+09:00"
+    }
+  },
+  "source": {
+    "date": "2026-01-01",
+    "title": "開催期間の曜日表記訂正（原題未確認）"
+  },
+  "fabricated": [
+    "event_name",
+    "wording.notice",
+    "event_settings.period"
+  ]
+}
