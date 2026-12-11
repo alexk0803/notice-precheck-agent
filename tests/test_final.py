@@ -140,6 +140,9 @@ def test_holdout_validation_error_hides_detail_from_exception(monkeypatch, tmp_p
     with pytest.raises(ValueError, match="holdout 1번째 묶음 형식 오류") as error:
         final.collect()
 
+    # 12/11 결정: 팀장은 번호만 작성 에이전트에게 넘긴다(CONTRIBUTING.md "가린 묶음")
+    assert "작성 에이전트" in str(error.value)
+    assert "A가 확인" not in str(error.value)
     assert "SECRET-REF-VALUE" not in str(error.value)
     assert "SECRET-REF-VALUE" in (private / "holdout-preflight-errors.log").read_text(
         encoding="utf-8"
@@ -189,3 +192,142 @@ def test_live_rejects_a_reused_run_id_before_preflight(monkeypatch, tmp_path):
     monkeypatch.setattr(final, "make_llm", unexpected_preflight)
     with pytest.raises(ValueError, match="이미 시작했거나 저장한 실행"):
         final.run_live(hidden_input(tmp_path), "already-used")
+
+
+def run_scores(caught, blocked, released, seconds):
+    """한 회차의 26묶음 점수. seconds는 묶음마다 걸린 초이고 26개다."""
+    kinds = ["repro"] * 13 + ["normal"] * 10 + ["unverifiable"] * 3
+    wrong = set(range(caught, 13)) | set(range(13, 13 + blocked))
+    wrong |= set(range(23, 23 + released))
+    return [
+        BundleScore(
+            bundle_id=f"SECRET-HOLDOUT-{index}"
+            if kind != "repro"
+            else f"repro-{index}",
+            folder="repro" if kind == "repro" else "holdout",
+            kind=kind,
+            as_expected=index not in wrong,
+            faults=(),
+            elapsed_seconds=seconds[index],
+        )
+        for index, kind in enumerate(kinds)
+    ]
+
+
+def write_public_result(results, run_id, scores):
+    """eval.final --live가 쓰는 것과 같은 공개 결과 파일을 만든다."""
+    results.mkdir(parents=True, exist_ok=True)
+    text = final.summary(scores, "fixed-commit", "claude-test-model", run_id)
+    # 공개 파일의 다른 칸에 무엇이 있어도 요약은 성공 기준 줄만 읽는다
+    text += "\n- SECRET-HOLDOUT-VALUE: 가린 묶음 값이 섞였다고 친다\n"
+    (results / f"{run_id}.md").write_text(text, encoding="utf-8")
+
+
+def test_live_result_shows_the_longest_review():
+    """NFR-04는 세 회차에서 가장 오래 걸린 값을 본다(요구사항 정의서 7장)."""
+    seconds = [5.0] * 25 + [61.25]
+    text = final.summary(run_scores(13, 0, 0, seconds), "c", "m", "r")
+
+    assert "- 1분 이내 검수: 25/26" in text
+    assert "- 가장 오래 걸린 검수: 61.25초" in text
+    assert "SECRET-HOLDOUT" not in text
+
+
+def test_summary_judges_each_criterion_by_its_worst_run(monkeypatch, tmp_path, capsys):
+    results = tmp_path / "eval" / "results"
+    monkeypatch.setattr(final, "RESULTS", results)
+
+    def no_holdout():
+        raise AssertionError("요약은 가린 묶음을 읽지 않는다")
+
+    monkeypatch.setattr(final, "collect", no_holdout)
+    fast = [5.0] * 26
+    write_public_result(results, "2026-12-12-a1", run_scores(12, 0, 0, fast))
+    write_public_result(
+        results, "2026-12-12-a2", run_scores(12, 0, 1, [*fast[:25], 45.5])
+    )
+    write_public_result(
+        results, "2026-12-12-a3", run_scores(13, 1, 0, [*fast[:25], 61.2])
+    )
+    out = tmp_path / "summary.md"
+
+    final.main(
+        [
+            "--summary",
+            "2026-12-12-a1",
+            "2026-12-12-a2",
+            "2026-12-12-a3",
+            "--out",
+            str(out),
+        ]
+    )
+
+    screen = capsys.readouterr().out
+    assert out.read_text(encoding="utf-8") == screen
+    lines = screen.splitlines()
+    # 값이 같으면(a1, a2 모두 12) 앞 회차를 가장 나쁜 실행으로 적는다
+    assert (
+        "| NFR-01 재현 사고를 기준대로 잡은 수 (13건 중 12건 이상) "
+        "| 12/13 | 12/13 | 13/13 | 2026-12-12-a1 12/13 | 채움 |"
+    ) in lines
+    assert (
+        "| NFR-02 정상 묶음을 잘못 막은 수 (10건 중 0) "
+        "| 0/10 | 0/10 | 1/10 | 2026-12-12-a3 1/10 | 못 미침 |"
+    ) in lines
+    assert (
+        "| NFR-03 확인 불가 묶음을 출고한 수 (3건 중 0) "
+        "| 0/3 | 1/3 | 0/3 | 2026-12-12-a2 1/3 | 못 미침 |"
+    ) in lines
+    assert (
+        "| NFR-04 1분 이내 검수 (26건 모두) "
+        "| 26/26 | 26/26 | 25/26 | 2026-12-12-a3 25/26 | 못 미침 |"
+    ) in lines
+    assert (
+        "| 가장 오래 걸린 검수 | 5.0초 | 45.5초 | 61.2초 | 2026-12-12-a3 61.2초 | - |"
+    ) in lines
+    assert "- 성공 기준 4개 중 1개를 가장 나쁜 실행에서도 채웠다" in lines
+    assert "- 고정 커밋: `fixed-commit` (모든 회차 같음)" in lines
+    assert "SECRET-HOLDOUT" not in screen
+
+
+def test_summary_stops_when_a_run_has_no_public_result(monkeypatch, tmp_path, capsys):
+    results = tmp_path / "eval" / "results"
+    monkeypatch.setattr(final, "RESULTS", results)
+    write_public_result(results, "2026-12-12-a1", run_scores(13, 0, 0, [5.0] * 26))
+    out = tmp_path / "summary.md"
+
+    with pytest.raises(SystemExit, match="2026-12-12-a2") as stopped:
+        final.main(["--summary", "2026-12-12-a1", "2026-12-12-a2", "--out", str(out)])
+
+    assert "다시 돌리지 않" in str(stopped.value)
+    assert not out.exists()
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--summary", "../private/x"],
+        ["--summary", "2026-12-12-a1", "2026-12-12-a1"],
+        ["--summary", "2026-12-12-a1", "--live", "--run-id", "2026-12-12-a1"],
+        ["--out", "summary.md"],
+    ],
+)
+def test_summary_rejects_unsafe_or_mixed_arguments(monkeypatch, argv):
+    monkeypatch.setattr(final, "collect", list)
+    with pytest.raises(SystemExit):
+        final.main(argv)
+
+
+def test_summary_never_overwrites_a_run_result(monkeypatch, tmp_path):
+    results = tmp_path / "eval" / "results"
+    monkeypatch.setattr(final, "RESULTS", results)
+    write_public_result(results, "2026-12-12-a1", run_scores(13, 0, 0, [5.0] * 26))
+    before = (results / "2026-12-12-a1.md").read_text(encoding="utf-8")
+
+    with pytest.raises(SystemExit):
+        final.main(
+            ["--summary", "2026-12-12-a1", "--out", str(results / "2026-12-12-a1.md")]
+        )
+
+    assert (results / "2026-12-12-a1.md").read_text(encoding="utf-8") == before
