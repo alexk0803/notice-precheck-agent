@@ -120,7 +120,7 @@ VS Code와 노트북을 쓰는 팀원은 [로컬 작업공간·커널 준비](do
 | 재현 13묶음(`goldset/repro/`) | 위 13건을 한 건씩 재현했다. 장애 공지에 적힌 맞는 값과 틀린 값은 그대로 넣고, 장애 공지에 없는 부분(설정의 형식, 아이템 정보 등)은 지어내 묶음의 `fabricated`에 적었다. 다만 세 쌍은 기준 값이 원문 글자가 아니다(아래 "한계", #136). `source`에는 근거 장애 공지의 날짜와 제목이 있다. 문구는 일본어이고 한국어 대역을 붙였다 | [구현 계획서](docs/build-plan.md) 4.1·4.2, [기준 답안 근거 확인](eval/results/2026-12-09-goldset-traceability.md) |
 | 개발용 47묶음(`goldset/dev/`) | 팀(B)이 공개 공지를 본떠 직접 만든 샘플이다. 일본어 41(한국어 대역 포함), 한국어 6이다. `dev-mock-*` 26묶음은 실수 유형만 따르고 이름과 값을 지어냈다. 기준 답안은 B가 썼고 A가 검토하지 않았다. 데모의 샘플 목록도 이 폴더다 | [구현 계획서](docs/build-plan.md) 4.4 |
 | 가린 13묶음 | 작성 에이전트가 썼고 12/11에 고정했다. 12/11 밤 마지막 평가 세 회차에 썼고, 12/12에 커밋했다(#150) | [CONTRIBUTING.md](CONTRIBUTING.md)의 "가린 묶음", #13 |
-| 저장된 응답(`goldset/dev/responses/`, `goldset/repro/responses/`, `goldset/holdout/responses/`) | 묶음의 문구로 평가 모델(Sonnet)과 데모 모델(Groq)을 실제로 불러 기록한 응답이다. 자동 검증과 데모가 재생한다. 가린 묶음은 마지막 평가 첫 회차의 응답 4개만 커밋했고(#150), 다른 회차 응답은 커밋하지 않는다 | [CONTRIBUTING.md](CONTRIBUTING.md)의 "저장된 응답" |
+| 저장된 응답(`goldset/dev/responses/`, `goldset/repro/responses/`) | 묶음의 문구로 평가 모델(Sonnet)과 데모 모델(Groq)을 실제로 불러 기록한 응답이다. 자동 검증과 데모가 재생한다. 가린 묶음은 마지막 평가 첫 회차의 Sonnet 응답 4개만 `goldset/holdout/responses/`에 커밋했고(#150), 다른 회차 응답은 커밋하지 않는다. 자동 검증과 데모는 가린 묶음 응답을 읽지 않는다 | [CONTRIBUTING.md](CONTRIBUTING.md)의 "저장된 응답" |
 | 화면 글꼴 | Pretendard v1.3.9의 굵기별 서브셋 넷(`app/static/*.woff2`)이다. SIL Open Font License 1.1이고, 라이선스 전문은 [app/static/Pretendard-OFL.txt](app/static/Pretendard-OFL.txt)에 있다 | [구현 계획서](docs/build-plan.md) 5장 |
 
 원문 저장본(`research/data/`의 버그 기록 HTML, 저장소 맨 위의 `event-config-*.json`)은 커밋하지 않는다([AGENTS.md](AGENTS.md), [프로젝트 계획서](docs/project-plan.md) R12). 필요하면 [research/data/README.md](research/data/README.md)의 출처와 수집일을 보고 다시 받는다.
