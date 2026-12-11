@@ -33,6 +33,7 @@ RUN_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 PREFLIGHT_INSTRUCTION = 'Return only the JSON object {"status":"ok"}.'
 PREFLIGHT_TEXT = "This is a short connectivity check."
 LONGEST_LABEL = "가장 오래 걸린 검수"
+SUMMARY_TITLE = "# 마지막 평가 요약"
 
 
 @dataclass(frozen=True)
@@ -306,7 +307,7 @@ def summarize(run_ids):
     """
     runs = [read_run(run_id) for run_id in run_ids]
     md = [
-        "# 마지막 평가 요약",
+        SUMMARY_TITLE,
         "",
         (
             "회차마다의 공개 결과 파일(`eval/results/<run-id>.md`)에서 합계만 읽었다. "
@@ -351,6 +352,19 @@ def summarize(run_ids):
     return "\n".join(md) + "\n"
 
 
+def overwrites_other_file(path):
+    """--out이 이전 요약이 아닌 기존 파일을 가리키면 참이다.
+
+    회차 결과는 다시 돌려 만들 수 없어서, 이름을 잘못 적어 덮으면 되살릴 수 없다.
+    """
+    if not path.exists():
+        return False
+    if not path.is_file():
+        return True
+    with path.open(encoding="utf-8-sig", errors="replace") as stream:
+        return stream.readline().rstrip("\r\n") != SUMMARY_TITLE
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -363,7 +377,11 @@ def main(argv=None):
         metavar="RUN_ID",
         help="회차마다의 공개 결과 파일에서 합계만 읽어 가장 나쁜 실행을 고른다",
     )
-    parser.add_argument("--out", type=Path, help="--summary 결과를 쓸 Markdown 파일")
+    parser.add_argument(
+        "--out",
+        type=Path,
+        help="--summary 결과를 쓸 Markdown 파일. 이전 요약이 아닌 기존 파일은 덮지 않는다",
+    )
     args = parser.parse_args(argv)
     if args.summary:
         if args.live or args.run_id:
@@ -372,9 +390,11 @@ def main(argv=None):
             RUN_ID.fullmatch(run_id) for run_id in args.summary
         ):
             parser.error("--summary에는 서로 다른 안전한 실행 이름을 줍니다")
-        runs = {(RESULTS / f"{run_id}.md").resolve() for run_id in args.summary}
-        if args.out and args.out.resolve() in runs:
-            parser.error("--out이 회차의 공개 결과 파일을 덮어씁니다")
+        if args.out and overwrites_other_file(args.out):
+            parser.error(
+                f"--out이 요약이 아닌 기존 파일을 덮어씁니다({args.out}). "
+                "회차 결과와 다른 결과 파일은 덮지 않습니다"
+            )
         result = summarize(args.summary)
         # 화면 출력이 실패해도 파일은 남게 먼저 쓴다
         if args.out:

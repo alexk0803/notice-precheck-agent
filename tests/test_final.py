@@ -304,30 +304,98 @@ def test_summary_stops_when_a_run_has_no_public_result(monkeypatch, tmp_path, ca
     assert capsys.readouterr().out == ""
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [
-        ["--summary", "../private/x"],
-        ["--summary", "2026-12-12-a1", "2026-12-12-a1"],
-        ["--summary", "2026-12-12-a1", "--live", "--run-id", "2026-12-12-a1"],
-        ["--out", "summary.md"],
-    ],
-)
-def test_summary_rejects_unsafe_or_mixed_arguments(monkeypatch, argv):
-    monkeypatch.setattr(final, "collect", list)
-    with pytest.raises(SystemExit):
-        final.main(argv)
+RUN_IDS = ("2026-12-12-a1", "2026-12-12-a2", "2026-12-12-a3")
 
 
-def test_summary_never_overwrites_a_run_result(monkeypatch, tmp_path):
+def results_with_three_runs(monkeypatch, tmp_path):
+    """세 회차 공개 결과와 12/10 결과가 있는 eval/results를 만든다.
+
+    거절 시험은 읽을 파일이 다 있는데도 막는지 본다. 파일이 없어서 멈추면
+    가드를 지워도 시험이 통과하기 때문이다.
+    """
     results = tmp_path / "eval" / "results"
     monkeypatch.setattr(final, "RESULTS", results)
-    write_public_result(results, "2026-12-12-a1", run_scores(13, 0, 0, [5.0] * 26))
-    before = (results / "2026-12-12-a1.md").read_text(encoding="utf-8")
+    for run_id in RUN_IDS:
+        write_public_result(results, run_id, run_scores(13, 0, 0, [5.0] * 26))
+    (results / "2026-12-10.md").write_text("# 2026-12-10 평가 결과\n", encoding="utf-8")
 
-    with pytest.raises(SystemExit):
-        final.main(
-            ["--summary", "2026-12-12-a1", "--out", str(results / "2026-12-12-a1.md")]
-        )
+    def no_holdout():
+        raise AssertionError("요약 인자 오류는 가린 묶음을 읽기 전에 막는다")
 
-    assert (results / "2026-12-12-a1.md").read_text(encoding="utf-8") == before
+    monkeypatch.setattr(final, "collect", no_holdout)
+    return results
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        # eval/results 밖(여기서는 eval/private/x.md)을 회차 결과로 읽지 않는다
+        (["--summary", "../private/x"], "서로 다른 안전한 실행 이름"),
+        (["--summary", *RUN_IDS[:2], RUN_IDS[0]], "서로 다른 안전한 실행 이름"),
+        (["--summary", *RUN_IDS, "--live"], "--live, --run-id와 같이 쓰지 않습니다"),
+        (
+            ["--summary", *RUN_IDS, "--run-id", "2026-12-12-a4"],
+            "--live, --run-id와 같이 쓰지 않습니다",
+        ),
+        (["--out", "summary.md"], "--out은 --summary에서만 사용합니다"),
+    ],
+    ids=["unsafe-name", "same-name", "with-live", "with-run-id", "out-alone"],
+)
+def test_summary_rejects_unsafe_or_mixed_arguments(
+    monkeypatch, tmp_path, capsys, argv, message
+):
+    results_with_three_runs(monkeypatch, tmp_path)
+    write_public_result(
+        tmp_path / "eval" / "private", "x", run_scores(13, 0, 0, [5.0] * 26)
+    )
+
+    with pytest.raises(SystemExit) as stopped:
+        final.main(argv)
+
+    assert stopped.value.code == 2
+    screen = capsys.readouterr()
+    assert message in screen.err
+    assert screen.out == ""
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        # --summary에 적은 회차, 적지 않은 회차, 12/10 결과 모두 지킨다
+        "2026-12-12-a1.md",
+        "2026-12-12-a3.md",
+        "2026-12-10.md",
+    ],
+    ids=["listed-run", "unlisted-run", "earlier-result"],
+)
+def test_summary_never_overwrites_a_result_that_is_not_a_summary(
+    monkeypatch, tmp_path, capsys, target
+):
+    results = results_with_three_runs(monkeypatch, tmp_path)
+    path = results / target
+    before = path.read_bytes()
+
+    with pytest.raises(SystemExit) as stopped:
+        final.main(["--summary", *RUN_IDS[:2], "--out", str(path)])
+
+    assert stopped.value.code == 2
+    screen = capsys.readouterr()
+    assert "--out이 요약이 아닌 기존 파일을 덮어씁니다" in screen.err
+    assert screen.out == ""
+    assert path.read_bytes() == before
+
+
+def test_summary_rewrites_its_own_previous_summary(monkeypatch, tmp_path, capsys):
+    results = results_with_three_runs(monkeypatch, tmp_path)
+    out = results / "2026-12-12-summary.md"
+
+    final.main(["--summary", *RUN_IDS[:2], "--out", str(out)])
+    assert "- 회차 수: 2. 계획은 세 번이다" in out.read_text(encoding="utf-8")
+    capsys.readouterr()
+
+    final.main(["--summary", *RUN_IDS, "--out", str(out)])
+
+    again = out.read_text(encoding="utf-8")
+    assert again == capsys.readouterr().out
+    assert "회차 수" not in again
+    assert f"| {RUN_IDS[2]} |" in again
