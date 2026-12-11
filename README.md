@@ -77,6 +77,7 @@
 | 누가 언제 하나, 중간 점검, 위험 | [프로젝트 계획서](docs/project-plan.md) 4~6장 |
 | 모델과 호출 예산, 검증과 채점, 데이터 만들기, 화면, 데모 | [구현 계획서](docs/build-plan.md) 2~6장 |
 | 역할, 브랜치와 PR 규칙, 키, 가린 묶음 | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| 심사·사수가 물을 설계 이유와 답 | [설계 질문과 답](docs/design-qa.md) |
 | 팀이 쓰는 말의 뜻 | [용어집](GLOSSARY.md) |
 | 조사 자료 | [research/](research/) |
 
