@@ -192,6 +192,15 @@ def claim_problem(claim: dict, text: str) -> str | None:
     return None
 
 
+def bare_name(name) -> str:
+    """괄호 한 쌍을 품은 이름은 그 안 이름으로 적는다. 모델이 "ガチャ「X」"처럼 종류까지 붙여 돌려주면
+    clean은 양 끝 괄호만 지워 "ガチャ「X"가 남는다. 짝이 되는 설정 줄이 없을 때 화면과 채점에 쓰는 이름이다.
+    """
+    if isinstance(name, str) and len(segments := BRACKETED.findall(name)) == 1:
+        return "".join(segments[0]).strip()
+    return clean(name)
+
+
 def compare_sale(claims, key, rows, unclaimed, text, count_problem) -> Finding:
     """같은 판매 조건(아이템, 세일)으로 뽑힌 값들을 설정 한 줄과 대조한다."""
     row = rows.get(key)
@@ -204,8 +213,8 @@ def compare_sale(claims, key, rows, unclaimed, text, count_problem) -> Finding:
     if row:
         target, sale_type = row[1]["target"], row[1]["sale_type"]
     else:
-        target = clean(claims[0].get("target")) or ANY
-        sale_type = clean(claims[0].get("sale_type")) or ANY
+        target = bare_name(claims[0].get("target")) or ANY
+        sale_type = bare_name(claims[0].get("sale_type")) or ANY
     if problem:
         status = "unverifiable"
         stage, reason = problem

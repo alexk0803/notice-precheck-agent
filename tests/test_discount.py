@@ -583,3 +583,23 @@ def test_settings_name_missing_from_edited_notice_is_named():
     assert finding.reason.startswith("세일 이름이나 아이템이 공지 원문에 없음")
     assert f"아이템 「{POPEYE_ITEM}」" in finding.reason
     assert POPEYE_SALE_NAME not in finding.reason
+
+
+@pytest.mark.parametrize(
+    ("item", "sale"),
+    [
+        pytest.param(f"ガチャ「{BREAD}」", WINTER, id="아이템에 종류"),
+        pytest.param(BREAD, f"イベント『{WINTER}』", id="세일에 종류"),
+    ],
+)
+def test_name_with_kind_without_settings_names_the_bracketed_name(item, sale):
+    # 설정이 비어 잇지 못해도, 괄호 한 쌍 안의 이름으로 적는다. 반쪽 괄호가 화면에 남지 않게 한다
+    report = check_bundle(
+        bundle(BREAD_LINE, []), StubLlm({"claims": [claim(sale, item, 30, BREAD_LINE)]})
+    )
+    [finding] = findings_of(report, "discount")
+    assert finding.status == "unverifiable"
+    assert {ref for ref, _ in pair(finding)} == {
+        f"notice[{BREAD}/{WINTER}].discount_pct",
+        f"event_settings[{BREAD}/{WINTER}].discount_pct",
+    }
