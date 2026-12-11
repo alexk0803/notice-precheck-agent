@@ -105,7 +105,10 @@ CHECK_SCOPE = {
         "code",
     ),
     "replica": ("설정의 레플리카 허용 ↔ 아이템 정보", "code"),
-    "period": ("문구에 적힌 개최·응모 기간 ↔ 설정 기간", "code"),
+    "period": (
+        "문구에 적힌 개최·응모 기간 ↔ 설정 기간, 그 기간의 시작 ↔ 끝",
+        "code",
+    ),
     "recipe_no": ("문구에 적힌 레시피 번호 ↔ 아이템 정보", "code"),
     "rarity": ("문구에 적힌 레어도 ↔ 아이템 정보", "code"),
     "unlock_condition": ("공지 ↔ 설정", "llm"),

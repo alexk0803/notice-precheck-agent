@@ -74,6 +74,16 @@ def test_every_finding_is_within_its_check_coverage():
             id="기간 쌍",
         ),
         pytest.param(
+            ("notice[開催期間].start_date", "notice[開催期間].end_date"),
+            {"period"},
+            id="기간의 시작과 끝",
+        ),
+        pytest.param(
+            ("notice[開催期間].start_date", "entry_form[開催期間].end_date"),
+            set(),
+            id="문서가 다른 시작과 끝",
+        ),
+        pytest.param(
             ("notice[投稿ミッション].tag", "event_settings[投稿ミッション].tag"),
             {"tag"},
             id="태그 쌍",

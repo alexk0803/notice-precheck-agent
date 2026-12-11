@@ -1,4 +1,5 @@
-"""기간 검사. 문구에 적힌 개최·응모 기간이 설정의 기간 안에 드는지 코드로 본다(FR-06). LLM은 쓰지 않는다."""
+"""기간 검사. 문구에 적힌 개최·응모 기간이 설정의 기간 안에 드는지, 그 기간의 시작이 끝보다 늦지 않은지
+코드로 본다(FR-06). LLM은 쓰지 않는다."""
 
 from datetime import date
 from itertools import pairwise
@@ -13,6 +14,7 @@ from agent.weekday import (
     Notation,
     heading_of,
     line_label,
+    make_date,
     resolve_date,
 )
 from agent.wording import original_lang, original_text
@@ -79,7 +81,49 @@ def check_line(
             findings.append(
                 compare_day(doc, label, role, days[role], quotes[role], period)
             )
+        if reversed_range := check_order(doc, label, start, end, period):
+            findings.append(reversed_range)
     return findings
+
+
+def check_order(doc: str, label: str, start, end, period: dict) -> Finding | None:
+    """문구의 기간 시작이 끝보다 늦으면 치명적이다. 날짜가 둘 다 설정 기간 안이면 위의 대조로는 잡지 못한다.
+
+    끝에 연도가 없고 끝의 달이 시작의 달보다 앞이면(12/28～1/5) 해를 넘는 기간으로 읽고 막지 않는다.
+    두 날짜의 연도를 확실히 정할 수 있을 때만 맞춘다(certain_date).
+    """
+    if not end["year"] and int(end["month"]) < int(start["month"]):
+        return None
+    first, last = certain_date(start, period), certain_date(end, period)
+    if first is None or last is None or first <= last:
+        return None
+    sides = (
+        Side(f"{doc}[{label}].start_date", first.isoformat(), start[0]),
+        Side(f"{doc}[{label}].end_date", last.isoformat(), end[0]),
+    )
+    reason = f"문구의 기간은 시작 {first.isoformat()}이 끝 {last.isoformat()}보다 늦음"
+    return Finding(
+        CHECK, mismatch_status(sides[0].ref), sides, reason, "code", "compare"
+    )
+
+
+def certain_date(match, period: dict) -> date | None:
+    """연도가 적혔거나, 설정 기간 안에 드는 해가 하나뿐인 날짜. 그 밖에는 연도를 확실히 정할 수 없어 None이다.
+
+    resolve_date는 설정 기간에 가장 가까운 해를 고르지만, 설정 기간과 먼 날짜나 한 해보다 긴 설정
+    기간에서는 그 해가 맞는지 알 수 없다. 그런 날짜는 위의 설정 기간 대조가 맡는다.
+    """
+    month, day = int(match["month"]), int(match["day"])
+    if match["year"]:
+        return make_date(int(match["year"]), month, day)
+    first = date.fromisoformat(period["start"][:10])
+    last = date.fromisoformat(period["end"][:10])
+    inside = [
+        d
+        for year in range(first.year, last.year + 1)
+        if (d := make_date(year, month, day)) and first <= d <= last
+    ]
+    return inside[0] if len(inside) == 1 else None
 
 
 def compare_day(
