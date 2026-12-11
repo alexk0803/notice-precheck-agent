@@ -1,16 +1,17 @@
-"""이름 대조(1층). 문구의 「」 이름을 묶음 안의 이름과 맞춘다. LLM은 쓰지 않는다.
+"""이름 대조. 문구의 「」 이름을 묶음 안의 이름과 맞춘다. LLM은 쓰지 않는다.
 
-한 글자만 다른 이름은 오타로 보고 짚는다. 할인율, 레시피 번호, 레어도 검사도 같은 규칙(near_name)으로
-오타 이름을 묶음 안의 이름에 이어서 값을 대조한다. 두 글자 이상 다르면 잇지 않는다(#102).
+한 글자만 다른 이름은 짚는다. 할인율, 레시피 번호, 레어도 검사도 같은 규칙(near_name)으로
+한 글자 다른 이름을 묶음 안의 이름에 이어서 값을 대조한다. 두 글자 이상 다르면 잇지 않는다(#102).
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from agent.llm import LlmClient
 from agent.report import Finding, Side, mismatch_status
 from agent.weekday import DOCS
-from agent.wording import original_text, squash
+from agent.wording import fold, original_text
 
 CHECK = "name"
 FIELD = "name"
@@ -18,8 +19,21 @@ FIELD = "name"
 NAME = re.compile(r"[「『]([^「」『』\n]+)[」』]")
 # 이보다 짧은 이름은 한 글자 차이가 흔해서 오타로 보지 않는다. 공백을 빼고 NFKC로 맞춘 글자 수다
 MIN_LENGTH = 4
-# 다른 글자가 이것이면 오타가 아니라 다른 아이템으로 본다. ステッカー1과 ステッカー2
-DISTINCT = re.compile(r"[0-9A-Za-z]")
+# 다른 글자가 영문이면 오타가 아니라 다른 아이템으로 본다. ステッカーA와 ステッカーB
+LATIN = re.compile(r"[A-Za-z]")
+
+
+def another_name(letter: str) -> bool:
+    """두 이름의 다른 글자가 이것이면 한 글자 다른 이름으로 잇지 않는다.
+
+    숫자(한자 숫자 포함)와 영문은 다른 아이템을 가른다. ステッカー1과 ステッカー2, レインコート二.
+    글자가 아닌 것(！☆♪#・ 같은 기호와 문장부호)은 이름에 붙인 꾸밈이라 오타로 보지 않는다.
+    """
+    if not letter:
+        return False
+    if not unicodedata.category(letter).startswith("L") or LATIN.match(letter):
+        return True
+    return unicodedata.numeric(letter, None) is not None
 
 
 @dataclass(frozen=True)
@@ -31,9 +45,14 @@ class KnownName:
     path: str
     on_sale: bool
 
+    @property
+    def source(self) -> str:
+        """이유에 쓰는 출처. 리포트의 출처 칸(설정, 아이템 정보)과 같은 말이다."""
+        return "아이템 정보" if self.ref.startswith("item_info[") else "설정"
+
 
 def known_names(bundle: dict) -> dict[str, KnownName]:
-    """묶음 안의 이름을 맞춰 보는 꼴(squash)로 모은다. 같은 이름이 여러 곳에 있으면 앞의 것이 이긴다.
+    """묶음 안의 이름을 맞춰 보는 꼴(agent/wording.py의 fold)로 모은다. 같은 이름이 여러 곳에 있으면 앞의 것이 이긴다.
 
     판매(아이템, 세일 이름), 아이템 정보, 해금 대상, 일정, 이벤트 이름 순이다. 이벤트 이름은
     설정 쪽으로 적는다.
@@ -66,7 +85,7 @@ def known_names(bundle: dict) -> dict[str, KnownName]:
     names: dict[str, KnownName] = {}
     for name, path, on_sale in found:
         doc = "item_info" if path.startswith("item_info") else "event_settings"
-        if isinstance(name, str) and (key := squash(name)):
+        if isinstance(name, str) and (key := fold(name)):
             ref = f"{doc}[{name}].{FIELD}"
             names.setdefault(key, KnownName(name, ref, path, on_sale))
     return names
@@ -89,10 +108,10 @@ def letter_apart(a: str, b: str) -> tuple[str, str] | None:
 def near_name(written: str, names: dict[str, KnownName]) -> KnownName | None:
     """written이 묶음 안의 이름 하나와만 한 글자 다르면 그 이름. 같은 이름이 있으면 None이다.
 
-    두 이름 모두 MIN_LENGTH 글자 이상이어야 하고, 다른 글자가 숫자나 영문이면 다른 아이템으로 본다.
+    두 이름 모두 MIN_LENGTH 글자 이상이어야 하고, 다른 글자가 숫자, 영문, 기호면 잇지 않는다(another_name).
     한 글자 다른 이름이 둘 이상이면 어느 것인지 몰라 잇지 않는다.
     """
-    key = squash(written)
+    key = fold(written)
     if key in names or len(key) < MIN_LENGTH:
         return None
     close = [
@@ -103,11 +122,11 @@ def near_name(written: str, names: dict[str, KnownName]) -> KnownName | None:
     if len(close) != 1:
         return None
     [(other, diff)] = close
-    return None if any(DISTINCT.match(letter) for letter in diff) else names[other]
+    return None if any(another_name(letter) for letter in diff) else names[other]
 
 
 def check_names(bundle: dict, llm: LlmClient) -> list[Finding]:
-    """문구의 「」 이름마다 묶음 안의 같은 이름이면 일치, 한 글자만 다르면 오타로 짚는다.
+    """문구의 「」 이름마다 묶음 안의 같은 이름이면 일치, 한 글자만 다르면 짚는다.
 
     할인 판매의 이름이면 치명적, 그 밖은 경고다. 묶음 안에 없는 이름은 무엇인지 몰라 건너뛴다.
     """
@@ -119,14 +138,20 @@ def check_names(bundle: dict, llm: LlmClient) -> list[Finding]:
         seen = set()
         for match in NAME.finditer(original_text(bundle, doc)):
             written = match[1]
-            if (key := squash(written)) in seen:
+            if (key := fold(written)) in seen:
                 continue
             seen.add(key)
             if (known := names.get(key)) is not None:
-                status, reason = "match", f"이름: 문구와 묶음 모두 「{known.name}」"
+                status, reason = (
+                    "match",
+                    f"이름: 문구와 {known.source} 모두 「{known.name}」",
+                )
             elif (known := near_name(written, names)) is not None:
                 status = "critical" if known.on_sale else mismatch_status(known.ref)
-                reason = f"이름: 문구에는 「{written}」, 묶음에는 「{known.name}」(한 글자 다름)"
+                reason = (
+                    f"이름: 문구에는 「{written}」, {known.source}에는 「{known.name}」"
+                    "(한 글자 다름)"
+                )
             else:
                 continue
             sides = (

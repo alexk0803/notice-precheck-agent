@@ -85,14 +85,18 @@ def test_check_scope_matches_each_check_method_and_severity(recorded):
 
     SCOPE_NOTE는 어긋나면 막는다고 말하고, 경고만 내는 검사는 이름으로 적는다. 경고만 내는 검사는
     검사가 대조하는 항목(COVERAGE)의 심각도(SEVERITY)로 정한다. 개발용 묶음의 경고도 그 검사에서만 난다.
+    이름 대조는 경고 검사로 세지만 할인 판매의 이름은 치명적으로 낸다. 이 예외는 SCOPE_NOTE의 이름 문장으로 본다.
     """
     assert set(CHECK_SCOPE) == set(COVERAGE) == set(CHECK_LABEL)
     severities = {
         check: {SEVERITY[field] for shape in shapes for _, field in shape}
         for check, shapes in COVERAGE.items()
     }
-    # 한 검사가 치명적과 경고를 섞어 내면 "어긋나도 막지 않는다"를 검사 이름으로 말할 수 없다
+    # 한 검사가 치명적과 경고를 섞어 내면 "어긋나도 막지 않는다"를 검사 이름으로 말할 수 없다.
+    # 예외는 이름 대조다. SEVERITY는 경고지만 할인 판매의 이름은 agent/name.py가 치명적으로 올려서
+    # 섞어 낸다. 그래서 SCOPE_NOTE는 이름을 경고로만 말하지 않고 할인 판매의 이름을 막는다고 따로 적는다
     assert all(len(levels) == 1 for levels in severities.values())
+    assert "이름은 할인 판매의 이름이 한 글자 다르면 막고" in SCOPE_NOTE
     warning_only = {
         check for check, levels in severities.items() if levels == {"warning"}
     }
@@ -590,8 +594,16 @@ def test_recheck_clears_release_but_keeps_record(recorded):
                 "어느 쪽이 맞는지는 담당자가 골라 주세요."
             ),
         ),
+        (
+            "dev-mock-r08-vip-perk",
+            (
+                "고칠 곳은 공지 문구 “■VIP特典 ・限定アバターフレーム ・専用ラウンジへの入室” 또는 "
+                "이전 공지 “■VIP特典 ・限定アバターフレーム ・ログインボーナス2倍 ・専用ラウンジへの入室” "
+                "가운데 틀린 쪽이에요. 어느 쪽이 맞는지는 담당자가 골라 주세요."
+            ),
+        ),
     ],
-    ids=["two-places", "one-place"],
+    ids=["two-places", "one-place", "previous-notice"],
 )
 def test_card_names_where_to_fix_without_picking_a_side(recorded, bundle_id, line):
     """고칠 곳은 두 쪽을 다 적고, 어느 쪽이 맞는지는 담당자에게 맡긴다(FR-15)."""

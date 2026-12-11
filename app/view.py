@@ -107,22 +107,20 @@ CHECK_SCOPE = {
     "rarity": ("문구에 적힌 레어도 ↔ 아이템 정보", "code"),
     "unlock_condition": ("공지 ↔ 설정", "llm"),
     "tag": ("문구에 적힌 해시태그 ↔ 설정의 미션 태그", "code"),
-    "name": (
-        "문구의 「」 이름 ↔ 판매·아이템 정보·해금 대상·일정·이벤트 이름(한 글자 오타)",
-        "code",
-    ),
+    "name": ("문구에 적힌 「」 속 이름 ↔ 설정·아이템 정보의 이름", "code"),
     "previous_notice": (
-        "공지의 머리말 아래 항목 ↔ 이전 공지의 같은 머리말 아래 항목",
+        "공지의 특전 머리말 아래 항목 ↔ 이전 공지의 같은 머리말 아래 항목",
         "code",
     ),
 }
 # 검사 범위 아래의 심각도 안내. 어긋나면 치명적, 대조하지 못하면 확인 불가로 막는다(agent/report.py의 verdict_of).
 # 경고만 내는 검사(agent/report.py의 SEVERITY가 warning인 항목을 대조하는 검사)는 이름을 적는다.
+# 이름 대조는 SEVERITY가 warning이지만 할인 판매의 이름은 agent/name.py가 치명적으로 올려서 따로 적는다.
 # 심각도가 바뀌면 여기도 고친다. 어긋나면 tests/test_app.py가 잡는다
 SCOPE_NOTE = (
     "어긋나거나 대조하지 못한 곳이 있으면 출고를 막아요. "
     "레시피 번호와 레어도는 어긋나도 막지 않고 경고로 알려요. "
-    "이름은 할인 판매의 이름이 한 글자 틀리면 막고, 그 밖의 이름은 경고로 알려요. "
+    "이름은 할인 판매의 이름이 한 글자 다르면 막고, 그 밖의 이름은 경고로 알려요. "
     "어느 쪽을 고칠지는 담당자가 골라요."
 )
 LANG_LABEL = {"ja": "일본어", "ko": "한국어"}
@@ -371,10 +369,17 @@ def particle(word: str, with_final: str, without_final: str) -> str:
 
 
 def fix_place(side: Side) -> str:
-    """고칠 곳 하나. 문구는 원문 조각을, 설정과 아이템 정보는 그 안의 경로를 쓴다."""
+    """고칠 곳 하나. 문구는 원문 조각을, 설정과 아이템 정보는 그 안의 경로를 쓴다.
+
+    이전 공지처럼 경로가 아닌 원문 조각이면 출처 이름을 붙여 인용한다. 여러 줄 조각은 한 줄로 잇는다.
+    """
     doc = side.ref.partition("[")[0]
     if doc in WORDING_DOCS and side.quote:
-        return f"{DOC_LABEL[doc]} 문구 “{side.quote.lstrip('-*•・ ').strip()}”"
+        quote = " ".join(side.quote.lstrip("-*•・ ").strip().splitlines())
+        return f"{DOC_LABEL[doc]} 문구 “{quote}”"
+    if doc not in PATH_LABEL and side.quote:
+        quote = " ".join(side.quote.strip().splitlines())
+        return f"{DOC_LABEL.get(doc, doc)} “{quote}”"
     return quote_text(side) or side_source(side.ref)
 
 

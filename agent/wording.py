@@ -28,5 +28,15 @@ def squash(text: str) -> str:
     return re.sub(r"\s+", "", nfkc(text))
 
 
+# 같은 글자로 보는 꼴이 여럿인 장음과 물결표. NFKC는 ｰ를 ー로, －를 -로, ～를 ~로 바꾸지만
+# ―(U+2015), −(U+2212), 〜(U+301C)는 그대로 둔다
+FOLD = str.maketrans(dict.fromkeys("‐‑‒–—―−-", "ー") | {"〜": "~"})
+
+
+def fold(text: str) -> str:
+    """squash에 더해 장음과 물결표의 여러 꼴을 하나로 맞춘다. 이름과 이전 공지 항목을 맞춰 볼 때 쓴다."""
+    return squash(text).translate(FOLD)
+
+
 def clean(name) -> str:
     return name.strip().strip(QUOTES) if isinstance(name, str) else ""

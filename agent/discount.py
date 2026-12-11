@@ -4,9 +4,9 @@ import difflib
 import re
 
 from agent.llm import LlmClient, LlmError
-from agent.name import known_names, near_name
+from agent.name import NAME, known_names, near_name
 from agent.report import SEVERITY, Finding, Side, Stage
-from agent.wording import clean, nfkc, original_lang, original_text, squash
+from agent.wording import clean, fold, nfkc, original_lang, original_text, squash
 
 CHECK = "discount"
 # 어느 판매인지 정할 수 없을 때 대상 자리에 쓴다
@@ -83,9 +83,10 @@ def check_discount(bundle: dict, llm: LlmClient) -> list[Finding]:
     )
 
     names = known_names(bundle)
+    quoted = {fold(name) for name in NAME.findall(notice)}
     groups: dict[tuple[str, str], list[dict]] = {}
     for claim in claims:
-        claim = fill_unnamed(link_names(claim, rows, names), rows)
+        claim = fill_unnamed(link_names(claim, rows, names, quoted), rows)
         key = sale_key(claim.get("target"), claim.get("sale_type"))
         groups.setdefault(key, []).append(claim)
     # 다른 판매와 짝이 지어진 설정 줄은 비슷한 이름의 단서로 내밀지 않는다
@@ -121,14 +122,16 @@ def parse_claims(reply: dict) -> list[dict]:
     return claims
 
 
-def link_names(claim: dict, rows: dict, names: dict) -> dict:
+def link_names(claim: dict, rows: dict, names: dict, quoted: set[str]) -> dict:
     """설정에 없는 이름을 설정의 이름으로 잇는다. 잇지 못하면 그대로 둔다.
 
     이름이 괄호 한 쌍을 품고 그 안 이름이 설정에 있으면 안 이름으로 바꾼다. 공지가 "ガチャ「X」"라고
     쓰면 모델이 종류까지 붙여 돌려준다. 포함 관계로는 잇지 않는다. "XDX"를 설정의 "X"와 이어 틀린
     일치를 내면 안 된다.
     이름이 설정의 이름 하나와 한 글자만 다르면(agent/name.py의 near_name) 그 이름으로 잇고, 공지에 적힌
-    이름은 WRITTEN에 남긴다. 오타는 이름 대조가 짚고, 할인율은 이은 판매와 대조한다.
+    이름은 WRITTEN에 남긴다. 한 글자 차이는 이름 대조가 짚고, 할인율은 이은 판매와 대조한다.
+    이름 대조는 「」『』 안의 이름만 읽으므로, 공지에 그 이름이 괄호 안에 적혔을 때(quoted, fold한 꼴)만
+    잇는다. 괄호 밖에 적힌 이름을 이으면 아무 검사도 차이를 짚지 않고 나가므로 지금처럼 확인 불가로 둔다.
     """
     linked = dict(claim)
     for i, field in enumerate(("target", "sale_type")):
@@ -140,7 +143,7 @@ def link_names(claim: dict, rows: dict, names: dict) -> dict:
         near = near_name(clean(name), names)
         if len(segments) == 1 and squash("".join(segments[0])) in configured:
             linked[field] = "".join(segments[0])
-        elif near and squash(near.name) in configured:
+        elif near and squash(near.name) in configured and fold(clean(name)) in quoted:
             linked[field], linked[WRITTEN[field]] = near.name, name
     return linked
 

@@ -1,4 +1,4 @@
-"""이름 대조(1층). 문구의 「」 이름이 묶음 안의 이름과 한 글자만 다르면 짚고, 그 이름으로 이어서 값도 대조한다."""
+"""이름 대조. 문구의 「」 이름이 묶음 안의 이름과 한 글자만 다르면 짚고, 그 이름으로 이어서 값도 대조한다."""
 
 import copy
 from pathlib import Path
@@ -130,6 +130,23 @@ def recipe_report(notice, items):
         pytest.param("星のステッカー１２", "星のステッカー1", id="전각 숫자를 더함"),
         pytest.param("ベット", "ベッド", id="네 글자보다 짧음"),
         pytest.param("星のランタン", "雲のソファー", id="여러 글자 다름"),
+        pytest.param(
+            "ほしくずのオルゴール！", "ほしくずのオルゴール", id="느낌표를 더함"
+        ),
+        pytest.param(
+            "ほしくずのオルゴール☆", "ほしくずのオルゴール", id="꾸밈 기호를 더함"
+        ),
+        pytest.param(
+            "＃ほしくずのオルゴール", "ほしくずのオルゴール", id="해시 기호를 더함"
+        ),
+        pytest.param(
+            "あじさいのレインコート二", "あじさいのレインコート", id="한자 숫자를 더함"
+        ),
+        pytest.param(
+            "あじさいのレインコート三",
+            "あじさいのレインコート二",
+            id="한자 숫자만 다름",
+        ),
     ],
 )
 def test_names_that_are_another_item_are_not_linked(written, listed):
@@ -152,6 +169,8 @@ def test_name_with_several_one_letter_candidates_is_not_linked():
     [
         pytest.param("ほしくずの オルゴール", id="띄어쓰기"),
         pytest.param("ほしくずのｵﾙｺﾞｰﾙ", id="반각 가타카나"),
+        pytest.param("ほしくずのオルゴ－ル", id="장음 대신 전각 하이픈"),
+        pytest.param("ほしくずのオルゴ―ル", id="장음 대신 가로줄"),
     ],
 )
 def test_spacing_and_width_differences_are_the_same_name(written):
@@ -186,3 +205,86 @@ def test_dev_and_repro_bundles_have_no_name_typo():
                 continue
             report = check_bundle(load_bundle(path), llm)
             assert flagged(report, "name") == [], path.stem
+
+
+def winter_notice(notice, claims, **docs):
+    """겨울 세일 묶음의 공지를 notice로 바꾸고 문구를 더한다. 모델은 claims를 돌려준다고 친다."""
+    made = copy.deepcopy(WINTER)
+    made["wording"]["notice"]["ko"] = notice
+    for doc, text in docs.items():
+        made["wording"][doc] = {"ko": text}
+    return check_bundle(made, StubLlm({"claims": claims}))
+
+
+TYPO_MUFFLER = "포근포근 미플러"
+TYPO_SALE = "겨울맞이 감사 새일"
+
+
+@pytest.mark.parametrize(
+    ("notice", "claims"),
+    [
+        pytest.param(
+            f"「{SALE}」 안내\n- {TYPO_MUFFLER} 20% 할인\n- 「{GLOVES}」 30% 할인",
+            [
+                claim(SALE, TYPO_MUFFLER, 20, f"{TYPO_MUFFLER} 20% 할인"),
+                winter_claim(GLOVES, 30),
+            ],
+            id="괄호 없는 아이템 이름",
+        ),
+        pytest.param(
+            f"{TYPO_SALE} 안내\n- 「{MUFFLER}」 20% 할인\n- 「{GLOVES}」 30% 할인",
+            [
+                winter_claim(MUFFLER, 20, TYPO_SALE),
+                winter_claim(GLOVES, 30, TYPO_SALE),
+            ],
+            id="괄호 없는 세일 이름",
+        ),
+    ],
+)
+def test_one_letter_typo_outside_quotes_stays_unverifiable(notice, claims):
+    """이름 대조는 「」『』 안의 이름만 읽는다. 괄호 밖의 오타를 판매에 이으면 아무도 짚지 않으므로
+    잇지 않고 지금처럼 확인 불가로 막는다(#102)."""
+    report = winter_notice(notice, claims)
+    assert report.verdict == "blocked"
+    assert flagged(report, "name") == []
+    reasons = [
+        f.reason for f in findings_of(report, "discount") if f.status == "unverifiable"
+    ]
+    assert any(r.startswith("설정에 같은 판매 조건이 없음") for r in reasons)
+
+
+def test_one_letter_typo_in_heading_brackets_stays_unverifiable():
+    """【】 머리말은 이름 대조가 읽지 않는다. 【初夏セル】은 판매에 잇지 않는다."""
+    made = load_bundle(DEV / "dev-price-on-sale.json")
+    notice = made["wording"]["notice"]["ja"]
+    made["wording"]["notice"]["ja"] = notice.replace("【初夏セール】", "【初夏セル】")
+    reply = {
+        "claims": [
+            claim(
+                "初夏セル", "こもれびハンモック", 20, "「こもれびハンモック」が20%OFF！"
+            )
+        ]
+    }
+    report = check_bundle(made, StubLlm(reply))
+    assert report.verdict == "blocked"
+    [problem, *_] = [
+        f for f in findings_of(report, "discount") if f.status == "unverifiable"
+    ]
+    assert problem.reason.startswith("설정에 같은 판매 조건이 없음")
+
+
+@pytest.mark.parametrize(
+    "push",
+    [
+        pytest.param(f"「{SALE}!」 지금 확인하세요", id="세일 이름에 느낌표"),
+        pytest.param(f"「{SALE}♪」 진행 중", id="세일 이름에 음표"),
+    ],
+)
+def test_decorated_sale_name_in_push_is_not_a_typo(push):
+    report = winter_notice(
+        WINTER["wording"]["notice"]["ko"],
+        [winter_claim(MUFFLER, 20), winter_claim(GLOVES, 30)],
+        push=push,
+    )
+    assert report.verdict == "releasable"
+    assert flagged(report, "name") == []

@@ -1,5 +1,6 @@
-"""이전 공지 대조(2층, FR-10). 같은 머리말 아래 이전 공지에 있던 항목이 이번 공지에서 빠지면 치명적이다."""
+"""이전 공지 대조(FR-10). 같은 특전 머리말 아래 이전 공지에 있던 항목이 이번 공지에서 빠지면 치명적이다."""
 
+import copy
 from pathlib import Path
 
 import pytest
@@ -112,3 +113,130 @@ def test_korean_original_is_compared():
     [finding] = findings_of(report, "previous_notice")
     assert finding.status == "critical"
     assert finding.sides[0].ref == "notice[VIP 특전].privilege"
+
+
+N10 = load_bundle(GOLDSET / "dev" / "dev-mock-n10-vip-audience.json")
+N10_NOTICE = N10["wording"]["notice"]["ja"]
+PRIVILEGES = "・毎月の限定スタンプ\n・イベントへの先行参加\n・ルーム装飾枠+10"
+
+
+def n10_report(previous, notice=N10_NOTICE):
+    """VIP 발송 묶음(dev-mock-n10, LLM 호출 없음)의 이전 공지와 공지를 바꿔 검수한다."""
+    made = copy.deepcopy(N10)
+    made["previous_notice"]["ja"] = previous
+    made["wording"]["notice"]["ja"] = notice
+    return check_bundle(made, StubLlm())
+
+
+def flagged(report):
+    return [f for f in findings_of(report, "previous_notice") if f.status != "match"]
+
+
+@pytest.mark.parametrize(
+    ("previous", "notice"),
+    [
+        pytest.param(
+            "【VIP特典のご案内】\nVIP会員の皆さまに、今月の特典をお知らせします。\n■VIP特典\n"
+            + PRIVILEGES,
+            N10_NOTICE,
+            id="특전 칸이 아닌 머리말 아래 안내 문장만 다름",
+        ),
+        pytest.param(
+            "【お知らせ】11月のVIP特典について\n■VIP特典\n" + PRIVILEGES,
+            N10_NOTICE.replace(
+                "【VIP特典のご案内】", "【お知らせ】12月のVIP特典について"
+            ),
+            id="머리말 줄의 꼬리표 글만 다름",
+        ),
+        pytest.param(
+            "■VIP特典\n" + PRIVILEGES + "\n【対象期間】\n11/1～11/30",
+            N10_NOTICE + "\n【対象期間】\n12/1～12/31",
+            id="기간 머리말 아래 날짜만 다름",
+        ),
+        pytest.param(
+            "■VIP特典\n"
+            + PRIVILEGES
+            + "\n※特典内容は予告なく変更となる場合があります。",
+            N10_NOTICE,
+            id="이전 공지에만 ※ 주의",
+        ),
+        pytest.param(
+            "■VIP特典\n毎月の限定スタンプ、イベントへの先行参加、ルーム装飾枠+10",
+            N10_NOTICE,
+            id="이전 공지가 、로 이음",
+        ),
+        pytest.param(
+            "■VIP特典\n・毎月の限定スタンプ、イベントへの先行参加\n・ルーム装飾枠+10",
+            N10_NOTICE,
+            id="두 항목만 、로 한 줄",
+        ),
+        pytest.param(
+            "■VIP特典\n●毎月の限定スタンプ\n●イベントへの先行参加\n●ルーム装飾枠+10",
+            N10_NOTICE,
+            id="● 글머리",
+        ),
+        pytest.param(
+            "■VIP特典\n①毎月の限定スタンプ\n②イベントへの先行参加\n③ルーム装飾枠+10",
+            N10_NOTICE,
+            id="원문자 번호",
+        ),
+        pytest.param(
+            "■VIP特典\n(1)毎月の限定スタンプ\n(2)イベントへの先行参加\n（3）ルーム装飾枠+10",
+            N10_NOTICE,
+            id="괄호 번호",
+        ),
+        pytest.param(
+            "■VIP特典\n・「毎月の限定スタンプ」\n・「イベントへの先行参加」\n・『ルーム装飾枠+10』",
+            N10_NOTICE,
+            id="이전 공지가 항목을 「」로 감쌈",
+        ),
+        pytest.param(
+            "■VIP特典\n" + PRIVILEGES,
+            N10_NOTICE.replace("・毎月の限定スタンプ", "・「毎月の限定スタンプ」"),
+            id="이번 공지가 항목을 「」로 감쌈",
+        ),
+        pytest.param(
+            "■VIP特典\n・毎月の限定スタンプがもらえます\n・イベントへの先行参加ができます\n"
+            "・ルーム装飾枠＋１０",
+            N10_NOTICE,
+            id="항목 말끝만 다름",
+        ),
+        pytest.param(
+            "【VIP特典】\n" + PRIVILEGES,
+            "【VIP特典】\nこのお知らせはVIP会員の方にお送りしています。\n"
+            "■毎月の限定スタンプ\n■イベントへの先行参加\n■ルーム装飾枠＋１０",
+            id="이번 공지가 ■를 글머리표로 씀",
+        ),
+        pytest.param(
+            "■VIP特典\n" + PRIVILEGES + "（1～3か月目）",
+            N10_NOTICE.replace(
+                "ルーム装飾枠＋１０", "ルーム装飾枠＋１０（1〜3か月目）"
+            ),
+            id="물결표 코드 포인트만 다름",
+        ),
+    ],
+)
+def test_same_privileges_written_differently_are_not_flagged(previous, notice):
+    report = n10_report(previous, notice)
+    assert flagged(report) == []
+    assert report.verdict == "releasable"
+
+
+@pytest.mark.parametrize(
+    "previous",
+    [
+        pytest.param(
+            "■VIP特典\n毎月の限定スタンプ、イベントへの先行参加、ルーム装飾枠+10、限定ボイス",
+            id="、로 이은 항목",
+        ),
+        pytest.param(
+            "■VIP特典\n①毎月の限定スタンプ\n②限定ボイス\n※変更となる場合があります。",
+            id="원문자 번호와 ※ 주의",
+        ),
+    ],
+)
+def test_dropped_privilege_written_differently_is_still_critical(previous):
+    report = n10_report(previous)
+    [finding] = flagged(report)
+    assert finding.status == "critical"
+    assert finding.reason.endswith("限定ボイス")
