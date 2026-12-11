@@ -27,6 +27,7 @@ from app.view import (
     quote_figure,
     scope_lines,
 )
+from eval import comparison
 from tools.verify import bundle_paths
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -812,6 +813,46 @@ def test_comparison_tab_shows_unmeasured(recorded):
         "묶음당 시간",
     ]
     assert (cells == "미측정").all().all()
+
+
+def test_comparison_tab_fills_cells_from_the_numbers_file(
+    recorded, tmp_path, monkeypatch
+):
+    """12/12에 채점 명령이 쓴 수치 파일을 읽어 칸을 채운다. 없는 방법은 미측정으로 남는다."""
+    path = tmp_path / "comparison.json"
+    comparison.set_row(
+        path,
+        "묶음 전체를 LLM에 붙여 넣기",
+        ["4", "2", "0", "중앙값 12.0초, 가장 긴 30.0초"],
+        model="claude-fable-5-2",
+        note="2026-12-12, 실행 paste-fable",
+    )
+    comparison.set_row(
+        path,
+        "에이전트",
+        ["12", "0", "0", "가장 긴 41.2초"],
+        model="claude-sonnet-5-5",
+        note="마지막 평가 2026-12-12-a1",
+    )
+    monkeypatch.setenv("COMPARISON_FILE", str(path))
+
+    at = AppTest.from_file(str(APP), default_timeout=30).run()
+    [table] = [t.value for t in at.table if "방법" in t.value.columns]
+    assert list(table["방법"]) == [
+        "사람",
+        "공지만 LLM에 붙여 넣기",
+        "묶음 전체를 LLM에 붙여 넣기 (claude-fable-5-2)",
+        "에이전트 (claude-sonnet-5-5)",
+    ]
+    agent = table[table["방법"] == "에이전트 (claude-sonnet-5-5)"].iloc[0]
+    assert list(agent.drop("방법")) == ["12", "0", "0", "가장 긴 41.2초"]
+    assert (table[table["방법"] == "사람"].drop(columns="방법") == "미측정").all().all()
+    assert any("마지막 평가 2026-12-12-a1" in c for c in captions(at))
+    # 시연 장면 3에서 심사자가 표와 함께 읽는 조건 차이
+    assert (
+        "LLM 붙여 넣기와 사람은 심각도를 보지 않았고, "
+        "에이전트는 심각도까지 맞아야 잡은 것으로 쳤어요."
+    ) in captions(at)
 
 
 def test_check_crash_shows_unverifiable_card_and_screen_keeps_going(

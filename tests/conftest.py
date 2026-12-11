@@ -15,6 +15,15 @@ def no_real_claude(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def no_comparison_file(monkeypatch, tmp_path):
+    """화면 시험이 저장소의 비교표 수치 파일(eval/results/comparison.json)을 읽지 않게 없는 파일을 가리킨다.
+
+    12/12에 그 파일이 커밋돼도 '미측정' 시험이 그대로 돈다. 수치를 읽는 시험은 COMPARISON_FILE을 다시 정한다.
+    """
+    monkeypatch.setenv("COMPARISON_FILE", str(tmp_path / "no-comparison.json"))
+
+
+@pytest.fixture(autouse=True)
 def review_log_dir(monkeypatch, tmp_path):
     """화면 시험이 저장소의 검수 기록 폴더(review-log/)에 쓰지 않게 시험마다 빈 폴더를 가리킨다.
 
