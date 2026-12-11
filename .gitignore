@@ -33,3 +33,6 @@ desktop.ini
 
 # 마지막 평가의 가린 묶음별 리포트와 응답
 eval/private/
+
+# 화면이 남기는 검수 기록(FR-22, app/review_log.py). 담당자 이름과 사유가 들어 있어 올리지 않는다
+review-log/
