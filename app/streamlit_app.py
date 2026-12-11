@@ -4,6 +4,7 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
+from uuid import uuid4
 
 # streamlit run은 app/만 경로에 넣으므로 저장소 맨 위를 더해 agent와 app을 불러온다
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -25,6 +26,13 @@ from app.limits import (
     show_calls_left,
     show_limit_notice,
     too_long,
+)
+from app.review_log import (
+    append_line,
+    check_line,
+    decision_line,
+    edited_parts,
+    release_line,
 )
 from app.view import (
     CHECK_LABEL,
@@ -129,7 +137,15 @@ def write_log(at: datetime, action: str, target: str, reason: str, who: str):
     )
 
 
-def decide(key, card: str, target: str, choice: str):
+def log_session() -> str:
+    """검수 기록 파일(app/review_log.py)에서 같은 접속의 줄을 묶는 표지. 처음 부를 때 정한다.
+
+    처리 버튼의 콜백은 스크립트보다 먼저 돌아서, 스크립트 맨 위가 아니라 쓰는 곳에서 정한다.
+    """
+    return st.session_state.setdefault("log_session", uuid4().hex[:8])
+
+
+def decide(finding, card: str, choice: str):
     """근거 행의 처리 버튼. 고른 것만 적고, 고치는 일은 사람이 근거 보기 칸에서 한다."""
     reason = st.session_state[f"{card}:reason"].strip() if choice == "dismiss" else ""
     try:
@@ -137,13 +153,19 @@ def decide(key, card: str, target: str, choice: str):
     except ValueError as error:
         st.session_state.refused = (card, str(error))
         return
+    key = finding_key(finding)
     st.session_state.decisions[key] = decision
     st.session_state.refused = None
     if choice in CHOICE_HINT:
         # 문구나 설정을 고친다고 골랐으면 고칠 칸이 든 근거 보기를 편다
         st.session_state.evidence = True
     who = st.session_state.who.strip()
-    write_log(datetime.now(KST), CHOICE_LABEL[choice], target, reason, who)
+    at, target = datetime.now(KST), target_line(key)
+    write_log(at, CHOICE_LABEL[choice], target, reason, who)
+    bundle_id = st.session_state.report.bundle_id
+    append_line(
+        decision_line(at, log_session(), bundle_id, finding, decision, target, who)
+    )
 
 
 def unblock():
@@ -157,6 +179,8 @@ def unblock():
     st.session_state.release = release
     st.session_state.refused = None
     write_log(release.at, "차단 해제", "묶음 전체", release.reason, release.who)
+    bundle_id = st.session_state.report.bundle_id
+    append_line(release_line(log_session(), bundle_id, release))
 
 
 def show_refusal(where: str):
@@ -292,7 +316,7 @@ def show_handling(finding):
             CHOICE_LABEL[choice],
             key=f"{card}:{choice}",
             on_click=decide,
-            args=(key, card, target_line(key), choice),
+            args=(finding, card, choice),
             width="stretch",
         )
     show_refusal(card)
@@ -514,6 +538,17 @@ with check_tab:
                 st.session_state.report = check_within_limits(edited, RESPONSES_DIR)
                 st.session_state.report_edited = edited != samples[edited["bundle_id"]]
                 forget_handling()
+                # 검수 기록 파일에 한 줄 남긴다. 못 써도 화면은 이어 간다
+                append_line(
+                    check_line(
+                        st.session_state.report,
+                        st.session_state.checked_at,
+                        log_session(),
+                        edited["event_name"],
+                        recheck=previous is not None,
+                        edited=edited_parts(samples[edited["bundle_id"]], edited),
+                    )
+                )
         with notes:
             show_calls_left(RESPONSES_DIR)
 
