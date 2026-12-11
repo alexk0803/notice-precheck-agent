@@ -8,14 +8,17 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
 
 from agent import (
+    audience,
     discount,
     name,
     period,
     previous,
     price,
+    push,
     rarity,
     recipe,
     replica,
+    schedule,
     tag,
     unlock,
     weekday,
@@ -39,6 +42,9 @@ CHECKS = (
     tag.check_tag,
     name.check_names,
     previous.check_previous_notice,
+    push.check_push_time,
+    schedule.check_schedule,
+    audience.check_audience_count,
 )
 
 # 검사마다 대조하는 쌍의 모양. 모양은 ref에서 대상을 뺀 {(문서, 항목), (문서, 항목)}이다.
@@ -96,6 +102,19 @@ COVERAGE: dict[str, frozenset[frozenset[tuple[str, str]]]] = {
     ),
     previous.CHECK: frozenset(
         {frozenset({("notice", previous.FIELD), ("previous_notice", previous.FIELD)})}
+    ),
+    # PUSH 문구의 진행 중 표현(PUSH 발송 시각) ↔ 설정 기간의 시작
+    push.CHECK: frozenset(
+        {frozenset({(push.DOC, push.FIELD), ("event_settings", push.FIELD)})}
+    ),
+    schedule.CHECK: frozenset(
+        frozenset({(doc, schedule.FIELD), ("event_settings", schedule.FIELD)})
+        for doc in weekday.DOCS
+    ),
+    # 발송 인원만 맞춘다. 발송 조건(audience_condition)이 같은 뜻인지는 LLM 글 뜻 대조의 몫이라 검사가 없다
+    audience.CHECK: frozenset(
+        frozenset({(doc, audience.FIELD), ("audience_summary", audience.FIELD)})
+        for doc in weekday.DOCS
     ),
 }
 

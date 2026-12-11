@@ -11,8 +11,9 @@ SETTINGS_PCT = f"event_settings[{SALE}].discount_pct"
 OTHER = "にこにこランプ/週末セール"
 START_WEEKDAY = "notice[開催期間].start_weekday"
 START_DATE = "notice[開催期間].start_date"
-PUSH_TIME = "push[ほたる夜市].start_time"
-SETTINGS_TIME = "event_settings[ほたる夜市].start_time"
+# 아직 검사가 없는 쌍. 발송 조건이 같은 뜻인지는 LLM 글 뜻 대조의 몫이다
+NOTICE_AUDIENCE = "notice[任命メッセージ].audience_condition"
+SUMMARY_AUDIENCE = "audience_summary[任命メッセージ].audience_condition"
 
 
 def finding(status, stage, *sides, check="discount"):
@@ -148,8 +149,8 @@ def test_repro_missed(findings, miss, cause):
 def test_repro_pair_without_check_is_no_check_first():
     pair = mismatch(
         "critical",
-        (PUSH_TIME, "12:00"),
-        (SETTINGS_TIME, "18:00"),
+        (NOTICE_AUDIENCE, "当選された20名の方"),
+        (SUMMARY_AUDIENCE, "アンバサダー応募者全員"),
     )
     score = score_bundle("repro", expected([pair]), report())
     assert [f.cause for f in score.faults] == ["no_check"]
@@ -274,7 +275,7 @@ def test_unverifiable_blocked_for_another_reason_is_as_expected_without_reason_m
 @pytest.mark.parametrize(
     ("missing", "findings", "cause"),
     [
-        pytest.param(SETTINGS_TIME, (), "no_check", id="검사 없음"),
+        pytest.param(SUMMARY_AUDIENCE, (), "no_check", id="검사 없음"),
         pytest.param(
             NOTICE_PCT,
             (finding("match", "compare", (NOTICE_PCT, 10), (SETTINGS_PCT, 10)),),

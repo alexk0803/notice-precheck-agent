@@ -38,5 +38,12 @@ def fold(text: str) -> str:
     return squash(text).translate(FOLD)
 
 
+def line_of(text: str, at: int) -> str:
+    """text의 at 자리가 든 줄. 앞뒤 공백만 뺀 원문 그대로라 근거 행에 인용할 수 있다."""
+    start = text.rfind("\n", 0, at) + 1
+    end = text.find("\n", at)
+    return text[start : end if end >= 0 else len(text)].strip()
+
+
 def clean(name) -> str:
     return name.strip().strip(QUOTES) if isinstance(name, str) else ""
