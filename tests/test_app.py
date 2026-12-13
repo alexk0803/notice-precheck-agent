@@ -578,7 +578,7 @@ def test_scene2_unverifiable_released_with_reason(recorded):
     assert at.error and record(at) == []
 
     fill(at, "담당자", "김검수")
-    fill(at, "해제 사유", "운영팀에 할인율 10%를 확인함")
+    fill(at, "해제 사유", "운영팀에 할인율 20%를 확인함")
     press(at, "사유를 적고 해제")
     assert not at.error and not at.warning
     [verdict] = at.info
@@ -589,7 +589,7 @@ def test_scene2_unverifiable_released_with_reason(recorded):
     assert row["묶음"] == "dev-sale-no-rate"
     assert (row["처리"], row["사유"], row["담당자"]) == (
         "차단 해제",
-        "운영팀에 할인율 10%를 확인함",
+        "운영팀에 할인율 20%를 확인함",
         "김검수",
     )
     assert re.fullmatch(r"\d\d-\d\d \d\d:\d\d:\d\d", row["시각(KST)"])
@@ -702,7 +702,7 @@ def test_thread_head_names_the_bundle_and_its_state(recorded):
     times = [c for c in captions(at) if re.fullmatch(r"`\d\d:\d\d`", c)]
     assert len(times) == 2 and times[0] == times[1]
 
-    fill(at, "해제 사유", "운영팀에 할인율 10%를 확인함")
+    fill(at, "해제 사유", "운영팀에 할인율 20%를 확인함")
     press(at, "사유를 적고 해제")
     assert "해제됨" in shown_values(at)
     assert "차단" not in shown_values(at)

@@ -234,7 +234,7 @@ def test_unblock_appends_a_line_with_reason_and_who(recorded, review_log_dir):
     assert len(lines(review_log_dir)) == 1
 
     fill(at, "담당자", "김검수")
-    fill(at, "해제 사유", "운영팀에 할인율 10%를 확인함")
+    fill(at, "해제 사유", "운영팀에 할인율 20%를 확인함")
     press(at, "사유를 적고 해제")
     assert at.info
     checked, released = lines(review_log_dir)
@@ -242,7 +242,7 @@ def test_unblock_appends_a_line_with_reason_and_who(recorded, review_log_dir):
     assert steady(released) == {
         "kind": "unblock",
         "bundle_id": "dev-sale-no-rate",
-        "reason": "운영팀에 할인율 10%를 확인함",
+        "reason": "운영팀에 할인율 20%를 확인함",
         "who": "김검수",
     }
     assert released["session"] == checked["session"]
